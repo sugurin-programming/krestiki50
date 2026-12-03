@@ -65,6 +65,8 @@ button:disabled{opacity:.45;cursor:default}
 <progress id="xp" max="100" value="0" style="width:100%" aria-label="Опыт до следующего уровня"></progress>
 <p id="stats"></p>
 <p id="rank"></p>
+<p id="title" style="font-size:1.3rem;font-weight:700" hidden></p>
+<p id="tgid"></p>
 <p id="sync" aria-live="polite"></p>
 </section>
 <section id="online" hidden>
@@ -371,10 +373,15 @@ start();
   let prof={ava:'🐱',xp:0,w:wins,l:0,d:0};
   try{Object.assign(prof,JSON.parse(get('profile')))}catch(e){}
   const AVAS=['🐱','🐶','🦊','🐸','🐼','🦁','🧟','👾'];
-  const nick=()=>prof.ava+' '+($('nick').value.trim().slice(0,16)||'Игрок');
+  const TITLES={'6027699087':'👑 Владелец'};
+  const tgId=String(window.Telegram?.WebApp?.initDataUnsafe?.user?.id||'');
+  const title=TITLES[tgId]||'';
+  const nick=()=>prof.ava+' '+($('nick').value.replace(/[\[\]👑]/g,'').trim().slice(0,16)||'Игрок')+(title?' ['+title+']':'');
   function showProfile(){
     const lvl=Math.floor(prof.xp/100)+1,games=prof.w+prof.l+prof.d;
     $('ava').textContent=prof.ava;
+    $('title').textContent=title;$('title').hidden=!title;
+    $('tgid').textContent=tgId?'Ваш Telegram ID: '+tgId:'';
     $('level').textContent='Уровень '+lvl+' ('+prof.xp%100+'/100 опыта)';
     $('xp').value=prof.xp%100;
     $('stats').textContent='Онлайн-игр: '+games+' · Побед: '+prof.w+' · Поражений: '+prof.l+' · Ничьих: '+prof.d+' · Процент побед: '+(games?Math.round(prof.w*100/games):0)+'%';
@@ -501,7 +508,7 @@ start();
       for(let n=1;n<=SLOTS;n++){
         const c=p.connect(PREFIX+n,{reliable:true});
         c.on('open',()=>c.send({type:'info'}));
-        c.on('data',d=>{if(p===scout&&d?.type==='info'){found.push({n,name:String(d.name).slice(0,30),host:String(d.host).slice(0,20),full:!!d.full});one()}});
+        c.on('data',d=>{if(p===scout&&d?.type==='info'){found.push({n,name:String(d.name).slice(0,30),host:String(d.host).slice(0,40),full:!!d.full});one()}});
       }
     });
     scanTimer=setTimeout(done,9000);
@@ -527,7 +534,7 @@ start();
       else if(d?.type==='hello'){
         if(conn===c)return;
         if(conn){c.send({type:'full'});return}
-        conn=c;broadcast({...fresh(),names:{X:nick(),O:String(d.nick).slice(0,20)}});
+        conn=c;broadcast({...fresh(),names:{X:nick(),O:String(d.nick).slice(0,40)}});
       }
       else if(c!==conn||!s)return;
       else if(d?.type==='move'||d?.type==='ability')act(d,'O');
@@ -557,7 +564,7 @@ start();
   }
   $('create').onclick=()=>{
     if(!ready())return;
-    stopScan();$('list').textContent='';my='X';sname=$('sname').value.trim().slice(0,30)||'Сервер '+nick();
+    stopScan();$('list').textContent='';my='X';sname=$('sname').value.trim().slice(0,30)||'Сервер '+($('nick').value.trim().slice(0,16)||'Игрок');
     $('create').disabled=true;$('net').textContent='Создаём сервер…';host(1);
   };
   function join(n){
