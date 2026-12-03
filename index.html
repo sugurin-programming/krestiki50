@@ -272,7 +272,94 @@ start();
 
 </script>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+// Связь через MQTT-посредника: все сообщения идут через сервер, прямое соединение не нужно
+(()=>{
+  if(!window.mqtt)return;
+  const URL_='wss://broker.emqx.io:8084/mqtt',BASE='krestiki-sugurin-programming/v2/';
+  const rnd=()=>Math.random().toString(36).slice(2,12);
+  class Emitter{
+    constructor(){this.h={}}
+    on(e,f){(this.h[e]=this.h[e]||[]).push(f)}
+    fire(e,a){(this.h[e]||[]).forEach(f=>f(a))}
+  }
+  class Conn extends Emitter{
+    constructor(peer,cid,to){super();Object.assign(this,{peer,cid,to,open:false,closed:false,seen:Date.now()})}
+    post(m){this.peer.post(this.to,{...m,cid:this.cid})}
+    send(d){if(!this.closed)this.post({t:'data',d})}
+    close(){if(this.closed)return;this.post({t:'bye'});this.end()}
+    end(){if(this.closed)return;this.closed=true;clearTimeout(this.wait);this.peer.conns.delete(this.cid);this.fire('close')}
+  }
+  window.Peer=class extends Emitter{
+    constructor(id){
+      super();
+      this.wanted=id||null;this.tmp='p'+rnd();this.id=id?null:this.tmp;
+      this.conns=new Map();this.destroyed=false;this.disconnected=false;this.ready=false;this.queue=[];
+      const c=this.client=mqtt.connect(URL_,{clientId:'ttt'+rnd(),keepalive:30,reconnectPeriod:2000,connectTimeout:8000});
+      let ever=false;
+      this.limit=setTimeout(()=>{if(!ever&&!this.destroyed)this.fire('error',{type:'network'})},12000);
+      c.on('connect',()=>{
+        ever=true;clearTimeout(this.limit);this.disconnected=false;
+        c.subscribe(BASE+(this.id||this.tmp),{qos:1},err=>{
+          if(this.destroyed)return;
+          if(err){this.fire('error',{type:'server-error'});return}
+          if(this.id){this.opened();return}
+          // проверяем, свободно ли место сервера
+          this.post(this.wanted,{t:'probe',back:this.tmp});
+          clearTimeout(this.claim);
+          this.claim=setTimeout(()=>{this.id=this.wanted;c.subscribe(BASE+this.id,{qos:1},()=>{if(!this.destroyed)this.opened()})},2500);
+        });
+      });
+      c.on('close',()=>{if(!this.destroyed&&ever&&!this.disconnected){this.disconnected=true;this.fire('disconnected')}});
+      c.on('error',()=>{});
+      c.on('message',(topic,body)=>{
+        if(this.destroyed)return;
+        let m;try{m=JSON.parse(body.toString())}catch(e){return}
+        if(m)this.receive(m);
+      });
+      this.beat=setInterval(()=>{
+        if(this.disconnected){this.conns.forEach(k=>k.seen=Date.now());return}
+        this.conns.forEach(k=>{if(!k.open)return;if(Date.now()-k.seen>45000)k.end();else k.post({t:'ping'})});
+      },4000);
+    }
+    opened(){this.ready=true;this.queue.splice(0).forEach(f=>f());this.fire('open')}
+    post(to,m){this.client.publish(BASE+to,JSON.stringify(m),{qos:1})}
+    receive(m){
+      if(m.t==='probe'){if(this.ready&&this.wanted)this.post(String(m.back),{t:'taken'});return}
+      if(m.t==='taken'){if(!this.id){clearTimeout(this.claim);this.fire('error',{type:'unavailable-id'})}return}
+      if(m.t==='conn'){
+        if(!this.ready)return;
+        let k=this.conns.get(m.cid);
+        if(!k){k=new Conn(this,m.cid,String(m.from));k.open=true;this.conns.set(m.cid,k);this.fire('connection',k)}
+        k.post({t:'ok'});return;
+      }
+      const k=this.conns.get(m.cid);if(!k)return;
+      k.seen=Date.now();
+      if(m.t==='ok'){if(!k.open){k.open=true;clearTimeout(k.wait);k.fire('open')}}
+      else if(m.t==='data')k.fire('data',m.d);
+      else if(m.t==='bye')k.end();
+    }
+    connect(to){
+      const k=new Conn(this,rnd(),to);this.conns.set(k.cid,k);
+      const go=()=>{
+        if(k.closed)return;
+        k.post({t:'conn',from:this.id});
+        k.wait=setTimeout(()=>{if(!k.open&&!this.destroyed){this.conns.delete(k.cid);k.closed=true;this.fire('error',{type:'peer-unavailable'})}},5000);
+      };
+      this.ready?go():this.queue.push(go);
+      return k;
+    }
+    reconnect(){}
+    destroy(){
+      if(this.destroyed)return;
+      this.conns.forEach(k=>k.close());this.destroyed=true;
+      clearTimeout(this.limit);clearTimeout(this.claim);clearInterval(this.beat);
+      this.client.end(false);
+    }
+  };
+})();
+</script>
 <script>
 (()=>{
   const $=id=>document.getElementById(id),PREFIX='krestiki-ttt-sugurin-slot-',SLOTS=8;
@@ -417,7 +504,7 @@ start();
         c.on('data',d=>{if(p===scout&&d?.type==='info'){found.push({n,name:String(d.name).slice(0,30),host:String(d.host).slice(0,20),full:!!d.full});one()}});
       }
     });
-    scanTimer=setTimeout(done,7000);
+    scanTimer=setTimeout(done,9000);
   }
   function draw(found){
     if(!found.length){$('list').textContent='Открытых серверов не найдено. Создайте свой.';return}
@@ -438,6 +525,7 @@ start();
     c.on('data',d=>{
       if(d?.type==='info')c.send({type:'info',name:sname,host:nick(),full:!!conn});
       else if(d?.type==='hello'){
+        if(conn===c)return;
         if(conn){c.send({type:'full'});return}
         conn=c;broadcast({...fresh(),names:{X:nick(),O:String(d.nick).slice(0,20)}});
       }
