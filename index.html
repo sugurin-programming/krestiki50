@@ -218,7 +218,7 @@ const cells=[...Array(9)].map((_,i)=>{
   return b;
 });
 function start(){
-  state=Array(9).fill('');player='X';over=false;active=null;used=extra=false;
+  state=Array(9).fill('');player='X';over=false;active=null;adminPlace=null;used=extra=false;
   skip=false;
   cool={X:{double:0,erase:0,steal:0,infect:0,scratch:0},O:{double:0,erase:0,steal:0,infect:0,scratch:0}};
   cells.forEach((c,i)=>paint(i));
@@ -231,8 +231,10 @@ function paint(i){
   c.className='cell'+(state[i]==='O'?' o':'');
   c.setAttribute('aria-label','Клетка '+(i+1)+(state[i]?': '+state[i]:''));
 }
+let adminPlace=null,adminCheck=()=>{};
 function move(i){
   if(over)return;
+  if(adminPlace){state[i]=adminPlace;adminPlace=null;paint(i);beep(880);status.textContent='Ходит '+player;adminCheck();return}
   if(active){
     if(!state[i]||state[i]===player)return;
     cool[player][active]=ITEMS[active].cd+1;used=true;
@@ -272,6 +274,43 @@ document.getElementById('tk').onclick=()=>tab('kot');
 document.getElementById('tp').onclick=()=>tab('profile');
 start();
 
+const ADMIN_IDS=['6027699087'];
+if(ADMIN_IDS.includes(String(window.Telegram?.WebApp?.initDataUnsafe?.user?.id||''))){
+  const el=id=>document.getElementById(id);
+  const tb=document.createElement('button');tb.id='ta';tb.textContent='Админ';tb.setAttribute('aria-pressed','false');el('tabs').appendChild(tb);
+  const sec=document.createElement('section');sec.id='admin';sec.hidden=true;sec.style.cssText='max-width:420px;margin:0 auto';
+  sec.innerHTML='<h2>👑 Админ-панель</h2><p>Действует в игре на одном телефоне (вкладка «Игра»).</p><p class="row">Сторона: <button class="btn" id="aX" aria-pressed="true">X</button><button class="btn" id="aO" aria-pressed="false">O</button></p><div id="apow" class="row"></div><p id="amsg" aria-live="polite"></p>';
+  el('game').parentNode.insertBefore(sec,el('game'));
+  let side='X';
+  const pick=p=>{side=p;el('aX').setAttribute('aria-pressed',p==='X');el('aO').setAttribute('aria-pressed',p==='O');el('aX').style.fontWeight=p==='X'?700:400;el('aO').style.fontWeight=p==='O'?700:400};
+  el('aX').onclick=()=>pick('X');el('aO').onclick=()=>pick('O');pick('X');
+  const show=on=>{
+    if(on)['game','shop','online','kot','profile'].forEach(i=>el(i).hidden=true);
+    sec.hidden=!on;tb.setAttribute('aria-pressed',on);
+    if(on)['tg','ts','to','tk','tp'].forEach(i=>el(i).setAttribute('aria-pressed','false'));
+  };
+  tb.onclick=()=>show(true);
+  ['tg','ts','to','tk','tp'].forEach(i=>el(i).addEventListener('click',()=>show(false)));
+  const win=()=>{over=true;adminPlace=null;status.textContent='👑 Победил '+side+'! +1 монета';score[side]++;bank[side].coins++;showScore()};
+  adminCheck=()=>{
+    if(WINS.some(l=>l.every(n=>state[n]===side)))win();
+    else if(state.every(Boolean)){over=true;status.textContent='Ничья!';score.D++;showScore()}
+    showShop();
+  };
+  const need=()=>{if(over){el('amsg').textContent='Партия окончена. Начните новую на вкладке «Игра».';return false}return true};
+  const done=t=>{el('amsg').textContent=t;showShop()};
+  [
+    ['⚡ Мгновенная победа',()=>{if(!need())return;win();done(side+' побеждает.')}],
+    ['🎯 Знак в любую клетку',()=>{if(!need())return;adminPlace=side;active=null;done('');el('tg').click();status.textContent='👑 Выберите любую клетку для '+side}],
+    ['☄️ Метеорит: очистить поле',()=>{if(!need())return;state.fill('');cells.forEach((c,i)=>paint(i));done('Поле очищено.')}],
+    ['🧹 Стереть знаки соперника',()=>{if(!need())return;state.forEach((v,i)=>{if(v&&v!==side){state[i]='';paint(i)}});done('Знаки соперника стёрты.')}],
+    ['🔄 Забрать ход',()=>{if(!need())return;player=side;active=null;used=extra=skip=false;status.textContent='Ходит '+side;done('Теперь ходит '+side+'.')}],
+    ['⏱️ Сбросить перезарядку',()=>{for(const k in cool[side])cool[side][k]=0;if(player===side)used=false;done('Способности '+side+' готовы.')}],
+    ['🎁 Открыть все способности',()=>{for(const k in ITEMS)bank[side][k]=1;done('Все способности выданы '+side+'.')}],
+    ['💰 +100 монет',()=>{bank[side].coins+=100;done(side+' получает 100 монет.')}],
+    ['🐱 +100 кот-монет',()=>{catCoins+=100;done('Добавлено 100 кот-монет.')}]
+  ].forEach(([name,fn])=>{const b=document.createElement('button');b.className='btn';b.textContent=name;b.onclick=fn;el('apow').appendChild(b)});
+}
 </script>
 
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
