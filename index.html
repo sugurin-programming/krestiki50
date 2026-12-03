@@ -29,6 +29,36 @@ button:disabled{opacity:.45;cursor:default}
 #scratch{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(190,0,0,.85);color:#fff;font-size:2rem;text-align:center;pointer-events:none}
 #tabs{flex-wrap:wrap}
 </style>
+<style id="pretty">
+:root{--bg:#eef1ff;--fg:#1d1b3a;--cell:#fff;--line:#d5d9f5;--x:#4a55e8;--o:#e8457a;--grad:linear-gradient(135deg,#5b5ff0,#8a46d8);--shadow:0 6px 18px rgba(60,50,140,.14);color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#12102a;--fg:#eeecff;--cell:#211e45;--line:#3a3570;--x:#8f9bff;--o:#ff7da6;--shadow:0 6px 18px rgba(0,0,0,.4);color-scheme:dark}}
+html{background:var(--bg)}
+body{background:linear-gradient(160deg,var(--bg),var(--cell) 160%);min-height:100vh;box-sizing:border-box;padding:20px 16px 32px;font-family:system-ui,sans-serif}
+h1{font-size:2rem;font-weight:800;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+button:not(.cell):not(#cat){font:600 .95rem system-ui,sans-serif!important;padding:11px 18px!important;border:0!important;border-radius:999px!important;background:var(--grad)!important;color:#fff!important;box-shadow:var(--shadow);cursor:pointer;transition:transform .1s}
+button:not(.cell):active{transform:scale(.95)}
+button:not(.cell):disabled{background:var(--line)!important;color:var(--fg)!important;opacity:.6;box-shadow:none;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--x);outline-offset:2px}
+#tabs{gap:6px;background:var(--cell);padding:8px;border-radius:24px;max-width:420px;margin:12px auto 18px;box-shadow:var(--shadow)}
+#tabs button:not(.cell){background:transparent!important;color:var(--fg)!important;box-shadow:none;padding:9px 14px!important}
+#tabs button:not(.cell)[aria-pressed="true"]{background:var(--grad)!important;color:#fff!important}
+#avas button:not(.cell){background:var(--cell)!important;font-size:1.4rem!important;padding:8px 11px!important}
+#avas button:not(.cell)[aria-pressed="true"],#aX[aria-pressed="false"],#aO[aria-pressed="false"]{outline:3px solid var(--x)}
+#aX[aria-pressed="false"],#aO[aria-pressed="false"]{outline:0;opacity:.5}
+.grid,#board{gap:10px;padding:12px;background:var(--cell);border-radius:28px;box-shadow:var(--shadow);max-width:340px;box-sizing:border-box}
+.cell{border-radius:18px;border:2px solid var(--line);background:var(--bg);transition:transform .1s}
+.cell:active{transform:scale(.94)}
+.cell.win{border:4px solid currentColor}
+#score,#status,#rstatus{background:var(--cell);border-radius:18px;padding:10px 14px;max-width:320px;margin:10px auto;box-shadow:var(--shadow)}
+#status:empty,#rstatus:empty{display:none}
+#uses,.row{gap:10px}
+#shop{border:0;max-width:420px}
+.item,#list .row{background:var(--cell);border-radius:20px;padding:14px;box-shadow:var(--shadow)}
+.row input{border-radius:999px;padding:11px 16px}
+#cat img{border-radius:28px!important;box-shadow:var(--shadow)}
+progress{height:14px;accent-color:#7a50e0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
 <h1>Крестики-нолики</h1>
 <nav id="tabs"><button id="tg" aria-pressed="true">Игра</button><button id="ts" aria-pressed="false">Магазин</button><button id="to" aria-pressed="false">Онлайн</button><button id="tk" aria-pressed="false">Кот</button><button id="tp" aria-pressed="false">Профиль</button></nav>
 <div id="game">
