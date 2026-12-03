@@ -30,7 +30,7 @@ button:disabled{opacity:.45;cursor:default}
 #tabs{flex-wrap:wrap}
 </style>
 <h1>Крестики-нолики</h1>
-<nav id="tabs"><button id="tg" aria-pressed="true">Игра</button><button id="ts" aria-pressed="false">Магазин</button><button id="to" aria-pressed="false">Онлайн</button><button id="tk" aria-pressed="false">Кот</button></nav>
+<nav id="tabs"><button id="tg" aria-pressed="true">Игра</button><button id="ts" aria-pressed="false">Магазин</button><button id="to" aria-pressed="false">Онлайн</button><button id="tk" aria-pressed="false">Кот</button><button id="tp" aria-pressed="false">Профиль</button></nav>
 <div id="game">
 <p id="score" style="font-variant-numeric:tabular-nums">Победы X: <b id="sx">0</b> · Победы O: <b id="so">0</b> · Ничьи: <b id="sd">0</b></p>
 <p id="status" aria-live="polite"></p>
@@ -55,14 +55,29 @@ button:disabled{opacity:.45;cursor:default}
 <div id="catitems" style="margin-top:20px"></div>
 </section>
 <div id="scratch" role="alert" hidden><b>Вас поцарапал кот!</b></div>
+<section id="profile" hidden style="max-width:420px;margin:0 auto">
+<h2>Профиль</h2>
+<div id="ava" style="font-size:4rem;line-height:1.2">🐱</div>
+<p class="row"><input id="nick" maxlength="16" placeholder="Ваш ник" aria-label="Ваш ник"></p>
+<div id="avas" class="row"></div>
+<p><b id="level"></b></p>
+<progress id="xp" max="100" value="0" style="width:100%" aria-label="Опыт до следующего уровня"></progress>
+<p id="stats"></p>
+<p id="rank"></p>
+<p id="sync" aria-live="polite"></p>
+</section>
 <section id="online" hidden>
 <h2>Онлайн</h2>
 <p id="me"></p>
-<p class="row"><input id="nick" maxlength="20" placeholder="Ваш ник" aria-label="Ваш ник"></p>
+<p>Ник и аватар меняются на вкладке «Профиль».</p>
 <div id="lobby">
-<p class="row"><button class="btn" id="create">Создать сервер</button></p>
-<p class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="Код сервера" aria-label="Код сервера"><button class="btn" id="join">Подключиться</button></p>
+<h3>Создать сервер</h3>
+<p class="row"><input id="sname" maxlength="30" placeholder="Название сервера" aria-label="Название сервера"><button class="btn" id="create">Создать</button></p>
+<h3>Список серверов</h3>
+<p class="row"><button class="btn" id="refresh">Обновить список</button></p>
+<div id="list"></div>
 </div>
+<p class="row"><button class="btn" id="close" hidden>Закрыть мой сервер</button></p>
 <p id="net" aria-live="polite"></p>
 <div id="room" hidden>
 <p id="rstatus" aria-live="polite"></p>
@@ -237,7 +252,7 @@ document.getElementById('reset').onclick=start;
 document.getElementById('zero').onclick=()=>{score={X:0,O:0,D:0};showScore()};
 showScore();
 function tab(name){
-  [['game','tg'],['shop','ts'],['online','to'],['kot','tk']].forEach(([id,btn])=>{
+  [['game','tg'],['shop','ts'],['online','to'],['kot','tk'],['profile','tp']].forEach(([id,btn])=>{
     document.getElementById(id).hidden=id!==name;
     document.getElementById(btn).setAttribute('aria-pressed',id===name);
   });
@@ -246,6 +261,7 @@ document.getElementById('tg').onclick=()=>tab('game');
 document.getElementById('ts').onclick=()=>tab('shop');
 document.getElementById('to').onclick=()=>tab('online');
 document.getElementById('tk').onclick=()=>tab('kot');
+document.getElementById('tp').onclick=()=>tab('profile');
 start();
 
 </script>
@@ -253,12 +269,56 @@ start();
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 (()=>{
-  const $=id=>document.getElementById(id),PREFIX='krestiki-ttt-';
+  const $=id=>document.getElementById(id),PREFIX='krestiki-ttt-sugurin-slot-',SLOTS=8;
+  let scout,scanTimer,sname='';
   const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
   const set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
   let mode=null,peer,conn,my,s,code,timer,wins=+get('onlineWins')||0;
   $('nick').value=get('nick')||window.Telegram?.WebApp?.initDataUnsafe?.user?.first_name||'Игрок';
-  const nick=()=>$('nick').value.trim().slice(0,20)||'Игрок';
+  let prof={ava:'🐱',xp:0,w:wins,l:0,d:0};
+  try{Object.assign(prof,JSON.parse(get('profile')))}catch(e){}
+  const AVAS=['🐱','🐶','🦊','🐸','🐼','🦁','🧟','👾'];
+  const nick=()=>prof.ava+' '+($('nick').value.trim().slice(0,16)||'Игрок');
+  function showProfile(){
+    const lvl=Math.floor(prof.xp/100)+1,games=prof.w+prof.l+prof.d;
+    $('ava').textContent=prof.ava;
+    $('level').textContent='Уровень '+lvl+' ('+prof.xp%100+'/100 опыта)';
+    $('xp').value=prof.xp%100;
+    $('stats').textContent='Онлайн-игр: '+games+' · Побед: '+prof.w+' · Поражений: '+prof.l+' · Ничьих: '+prof.d+' · Процент побед: '+(games?Math.round(prof.w*100/games):0)+'%';
+    $('rank').textContent='Звание: '+(lvl>=10?'Легенда':lvl>=5?'Мастер':lvl>=2?'Игрок':'Новичок');
+    [...$('avas').children].forEach(b=>b.setAttribute('aria-pressed',b.textContent===prof.ava));
+  }
+  AVAS.forEach(v=>{const b=document.createElement('button');b.className='btn';b.textContent=v;b.onclick=()=>{prof.ava=v;set('profile',JSON.stringify(prof));showProfile()};$('avas').appendChild(b)});
+  function record(winner){
+    if(winner==='D'){prof.d++;prof.xp+=15}else if(winner===my){prof.w++;prof.xp+=30}else{prof.l++;prof.xp+=5}
+    set('profile',JSON.stringify(prof));showProfile();
+  }
+  (function cloud(){
+    const tg=window.Telegram?.WebApp,store=tg?.initData&&tg.isVersionAtLeast?.('6.9')?tg.CloudStorage:null;
+    if(!store){$('sync').textContent='Прогресс сохраняется на этом устройстве.';return}
+    const KEYS=['score','bank','catCoins','onlineWins','nick','profile'];
+    const pack=()=>JSON.stringify(Object.fromEntries(KEYS.map(k=>[k,get(k)]).filter(x=>x[1]!==null)));
+    let last='',busy=false;
+    const push=()=>{
+      const data=pack();if(busy||data===last)return;
+      busy=true;const at=Date.now(),body=JSON.stringify({at,data});
+      store.setItem('save',body,(err,ok)=>{busy=false;if(!err&&ok){last=data;set('savedAt',at);$('sync').textContent='Прогресс сохранён в облаке Telegram.'}else $('sync').textContent='Облако недоступно, прогресс сохранён на устройстве.'});
+    };
+    $('sync').textContent='Синхронизация с Telegram…';
+    store.getItem('save',(err,value)=>{
+      if(err){$('sync').textContent='Облако недоступно. Перезапустите игру позже.';return}
+      try{
+        const c=value&&JSON.parse(value);
+        if(c&&c.at>(+get('savedAt')||0)){
+          const data=JSON.parse(c.data);
+          KEYS.forEach(k=>{if(typeof data[k]==='string')set(k,data[k])});set('savedAt',c.at);
+          if(+get('savedAt')===c.at){location.reload();return}
+        }
+        if(c){last=c.data;$('sync').textContent='Прогресс синхронизирован с Telegram.'}
+      }catch(e){}
+      push();setInterval(push,3000);
+    });
+  })();
   $('nick').onchange=()=>set('nick',nick());
   const showMe=()=>$('me').textContent='Онлайн-побед: '+wins;
   const cellsR=[...Array(9)].map((_,i)=>{const b=document.createElement('button');b.onclick=()=>{const m=mode;mode=null;send({type:'move',i,mode:m})};$('rboard').appendChild(b);return b});
@@ -294,8 +354,9 @@ start();
     if(!old||old.turn!==s.turn||s.winner)mode=null;
     if(s.bites>(old?.bites||0))bite();
     if(s.scratches>(old?.scratches||0)&&s.scratcher!==my)scratched();
+    if(s.winner&&!old?.winner)record(s.winner);
     if(s.winner===my&&!old?.winner){wins++;set('onlineWins',wins);showMe();bank[my].coins++;showShop()}
-    $('lobby').hidden=true;$('room').hidden=false;$('net').textContent='';render();
+    $('lobby').hidden=true;$('close').hidden=true;$('room').hidden=false;$('net').textContent='';render();
   }
   function broadcast(next){show(next);conn.send({type:'state',s:next})}
   function act(a,p){
@@ -326,53 +387,95 @@ start();
     }
     broadcast(n);
   }
+  function stopScan(){clearTimeout(scanTimer);const p=scout;scout=null;p?.destroy();$('refresh').disabled=false}
   function reset(message){
     clearTimeout(timer);const p=peer;peer=conn=s=mode=null;p?.destroy();
-    $('lobby').hidden=false;$('room').hidden=true;$('create').disabled=$('join').disabled=false;
+    $('lobby').hidden=false;$('room').hidden=true;$('close').hidden=true;$('create').disabled=false;
     $('net').textContent=message||'';
   }
-  function begin(id){
-    if(!window.Peer){$('net').textContent='Не загрузился модуль связи. Проверьте интернет и откройте игру заново.';return null}
-    $('create').disabled=$('join').disabled=true;
-    const p=peer=id?new Peer(id):new Peer();
-    p.on('error',e=>{if(p!==peer)return;reset(e.type==='peer-unavailable'?'Сервер с таким кодом не найден.':'Ошибка связи. Попробуйте ещё раз.')});
-    return p;
+  function ready(){
+    if(window.Peer)return true;
+    $('net').textContent='Не загрузился модуль связи. Проверьте интернет и откройте игру заново.';return false;
   }
-  function wire(c,onData){
-    c.on('data',d=>{if(c===conn)onData(d)});
-    c.on('close',()=>{if(c===conn)reset('Соперник отключился.')});
+  function scan(){
+    if(!ready())return;
+    stopScan();$('refresh').disabled=true;$('list').textContent='Ищем серверы…';
+    const p=scout=new Peer(),found=[];let left=SLOTS;
+    const done=()=>{if(p!==scout)return;stopScan();draw(found)};
+    const one=()=>{if(--left===0)done()};
+    p.on('error',e=>{if(p!==scout)return;if(e.type==='peer-unavailable')one();else{stopScan();$('list').textContent='Не удалось получить список. Нажмите «Обновить список».'}});
+    p.on('open',()=>{
+      for(let n=1;n<=SLOTS;n++){
+        const c=p.connect(PREFIX+n,{reliable:true});
+        c.on('open',()=>c.send({type:'info'}));
+        c.on('data',d=>{if(p===scout&&d?.type==='info'){found.push({n,name:String(d.name).slice(0,30),host:String(d.host).slice(0,20),full:!!d.full});one()}});
+      }
+    });
+    scanTimer=setTimeout(done,7000);
+  }
+  function draw(found){
+    if(!found.length){$('list').textContent='Открытых серверов не найдено. Создайте свой.';return}
+    $('list').replaceChildren(...found.sort((x,y)=>x.n-y.n).map(v=>{
+      const row=document.createElement('p'),t=document.createElement('span'),b=document.createElement('button');
+      row.className='row';b.className='btn';
+      t.textContent=v.name+' (хозяин: '+v.host+', игроков: '+(v.full?2:1)+'/2)';
+      b.textContent=v.full?'Занят':'Войти';b.disabled=v.full;b.onclick=()=>join(v.n);
+      row.append(t,b);return row;
+    }));
+  }
+  function waiting(){
+    s=mode=null;conn=null;
+    $('lobby').hidden=true;$('room').hidden=true;$('close').hidden=false;
+    $('net').textContent='Сервер «'+sname+'» открыт и виден в списке. Ждём соперника, не закрывайте игру.';
+  }
+  function accept(c){
+    c.on('data',d=>{
+      if(d?.type==='info')c.send({type:'info',name:sname,host:nick(),full:!!conn});
+      else if(d?.type==='hello'){
+        if(conn){c.send({type:'full'});return}
+        conn=c;broadcast({...fresh(),names:{X:nick(),O:String(d.nick).slice(0,20)}});
+      }
+      else if(c!==conn||!s)return;
+      else if(d?.type==='move'||d?.type==='ability')act(d,'O');
+      else if(d?.type==='again'&&s.winner)broadcast({...fresh(),names:s.names});
+    });
+    c.on('close',()=>{if(c===conn){waiting();$('net').textContent='Соперник вышел. Сервер снова ждёт игрока.'}});
+  }
+  function host(n){
+    if(n>SLOTS){reset('Все '+SLOTS+' мест для серверов заняты. Попробуйте позже.');return}
+    const p=peer=new Peer(PREFIX+n);
+    p.on('open',()=>{if(p===peer)waiting()});
+    p.on('connection',c=>{if(p===peer)accept(c)});
+    p.on('error',e=>{
+      if(p!==peer)return;
+      if(e.type==='unavailable-id'){peer=null;p.destroy();host(n+1)}
+      else if(!conn)reset('Ошибка связи. Попробуйте ещё раз.');
+    });
   }
   $('create').onclick=()=>{
-    code=String(Math.floor(100000+Math.random()*900000));
-    const p=begin(PREFIX+code);if(!p)return;
-    my='X';$('net').textContent='Создаём сервер…';$('room').hidden=true;
-    p.on('open',()=>{$('net').textContent='Код сервера: '+code+'. Отправьте его другу и не закрывайте игру.';$('create').disabled=true});
-    p.on('connection',c=>{
-      if(conn){c.on('open',()=>c.close());return}
-      conn=c;
-      wire(c,d=>{
-        if(d?.type==='hello')broadcast({...fresh(),names:{X:nick(),O:String(d.nick).slice(0,20)}});
-        else if(!s)return;
-        else if(d?.type==='move'||d?.type==='ability')act(d,'O');
-        else if(d?.type==='again'&&s.winner)broadcast({...fresh(),names:s.names});
-      });
-    });
+    if(!ready())return;
+    stopScan();$('list').textContent='';my='X';sname=$('sname').value.trim().slice(0,30)||'Сервер '+nick();
+    $('create').disabled=true;$('net').textContent='Создаём сервер…';host(1);
   };
-  $('join').onclick=()=>{
-    const value=$('code').value.trim();
-    if(!/^\d{6}$/.test(value)){$('net').textContent='Введите 6 цифр кода.';return}
-    const p=begin();if(!p)return;
-    my='O';$('net').textContent='Подключаемся…';
-    timer=setTimeout(()=>reset('Не удалось подключиться. Проверьте код или смените сеть.'),15000);
+  function join(n){
+    if(!ready())return;
+    stopScan();my='O';$('net').textContent='Подключаемся…';$('create').disabled=true;
+    const p=peer=new Peer();
+    p.on('error',()=>{if(p===peer){reset('Не удалось войти. Обновите список.')}});
+    timer=setTimeout(()=>reset('Не удалось подключиться. Обновите список или смените сеть.'),15000);
     p.on('open',()=>{
-      conn=p.connect(PREFIX+value,{reliable:true});
-      wire(conn,d=>{if(d?.type==='state'){clearTimeout(timer);show(d.s)}});
-      conn.on('open',()=>conn.send({type:'hello',nick:nick()}));
+      const c=conn=p.connect(PREFIX+n,{reliable:true});
+      c.on('open',()=>c.send({type:'hello',nick:nick()}));
+      c.on('data',d=>{if(c!==conn)return;if(d?.type==='state'){clearTimeout(timer);show(d.s)}else if(d?.type==='full')reset('Сервер уже занят.')});
+      c.on('close',()=>{if(c===conn){reset('Сервер закрыт.');scan()}});
     });
-  };
+  }
+  $('refresh').onclick=scan;
+  $('close').onclick=()=>{reset();scan()};
+  document.getElementById('to').addEventListener('click',()=>{if(!peer)scan()});
   $('again').onclick=()=>{if(my==='X')broadcast({...fresh(),names:s.names});else conn.send({type:'again'})};
-  $('leave').onclick=()=>reset();
-  showMe();
+  $('leave').onclick=()=>{reset();scan()};
+  showMe();showProfile();
 })();
 </script>
 <script>const tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand();}</script>
