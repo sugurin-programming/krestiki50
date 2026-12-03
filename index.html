@@ -105,7 +105,9 @@ progress{height:14px;accent-color:#7a50e0}
 <p class="row"><input id="ttext" maxlength="80" placeholder="Своё сообщение сопернику" aria-label="Сообщение сопернику"></p>
 <div id="atroll" class="row"></div><p id="tres" class="card" aria-live="polite">Выберите шутку.</p></section>
 <div id="troll" class="overlay" role="alert" style="background:rgba(60,30,120,.9);overflow-wrap:anywhere" hidden></div>
-<style>@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}</style>
+<style>@keyframes spin{to{transform:rotate(360deg)}}
+#atroll{display:grid;grid-template-columns:1fr 1fr;gap:8px}#atroll button{border-radius:16px!important;padding:10px 6px!important;font-size:.85rem!important}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}</style>
 <div id="scratch" class="overlay" role="alert" style="background:rgba(190,0,0,.85)" hidden>Вас поцарапал кот!</div>
 <div id="zombie" class="overlay" role="alert" style="background:rgba(20,110,30,.88)" hidden>Вы были заражены!</div>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
@@ -252,13 +254,15 @@ function grow(c){
 const ITEMS={double:{n:'Двойной доход',p:10,cd:180,t:'Доход ×2 на 60 секунд.'},erase:{n:'Ластик',p:5,cd:60,t:'Сносит ваше здание и возвращает 70% его цены и все деньги за улучшения.'},
 steal:{n:'Захват',p:30,cd:240,t:'Онлайн забирает 10% денег соперника (до 500). Без соперника даёт доход за минуту.'},
 infect:{n:'Класс «Зомби»: заражение',p:50,cd:300,t:'Только онлайн: доход соперника стоит 60 секунд, экран зеленеет.',foe:true},
-scratch:{n:'Царапки',p:65,cd:180,t:'Только онлайн: доход соперника стоит 30 секунд, экран краснеет.',foe:true,cat:true}};
+scratch:{n:'Царапки',p:65,cd:180,t:'Только онлайн: доход соперника стоит 30 секунд, экран краснеет.',foe:true,cat:true},
+vampire:{n:'🧛 Вампир',p:15000,cd:300,t:'Только онлайн: 60 секунд вы получаете 50% заработка соперника.',foe:true,money:true},
+shield:{n:'🛡️ Кошачий щит',p:40,cd:300,t:'На 2 минуты защищает от захвата, зомби и царапок соперника.',cat:true}};
 const oldBank=load('bank',null);
 
 city=grow(load('city',null)||{v:2,money:500,open:[...START],b:{},last:Date.now(),boost:0,frozen:0});
 let coins=+(get('coins')??((oldBank?.X?.coins||0)+(oldBank?.O?.coins||0))),catCoins=+get('catCoins')||0;
 let abil=load('abil',null)||Object.fromEntries(Object.keys(ITEMS).map(k=>[k,!!(oldBank?.X?.[k]||oldBank?.O?.[k])]));
-let cds=load('cds',{}),chosen='house',erasing=false,eventShift=0,online=null;
+let god=false,vamp=0,myVamp=0,blood=0,cds=load('cds',{}),chosen='house',erasing=false,eventShift=0,online=null;
 let ava=load('profile',{}).ava||get('ava')||'🐱';
 const ADMIN='6027699087',tgId=String(tg?.initDataUnsafe?.user?.id||''),title=tgId===ADMIN?'👑 Владелец':'';
 $('nick').value=get('nick')||tg?.initDataUnsafe?.user?.first_name||'Игрок';
@@ -267,17 +271,20 @@ const nick=()=>ava+' '+plainNick()+(title?' ['+title+']':'');
 const event=()=>(Math.floor((Date.now()/864e5+3)/7)+eventShift)%EVENTS.length;
 const mult=k=>{const m=EVENTS[event()][2];return (m.all||1)*(m[k]||1)};
 const score=()=>Object.values(city.b).reduce((a,[k,l])=>a+B[k].sc*l,0)+(city.open.length-9)*5;
-function income(){return Object.values(city.b).reduce((a,[k,l])=>a+B[k].inc*l*mult(k),0)/5}
-const price=k=>Math.round(B[k].c*(EVENTS[event()][3]?.(k)??1));
+function income(){return Object.values(city.b).reduce((a,[k,l])=>a+B[k].inc*l*mult(k),0)/5*(god?100:1)}
+const price=k=>god?0:Math.round(B[k].c*(EVENTS[event()][3]?.(k)??1));
 const spent=([k,l])=>{let s=Math.round(B[k].c*.7);for(let i=1;i<l;i++)s+=Math.round(B[k].c*i*1.5);return s};
-const landPrice=()=>300*(city.open.length-8);
+const landPrice=()=>god?0:300*(city.open.length-8);
 const say=t=>$('msg').textContent=t;
 function save(){set('city',JSON.stringify(city));set('coins',coins);set('catCoins',catCoins);set('abil',JSON.stringify(abil));set('cds',JSON.stringify(cds))}
 function accrue(){
   const now=Date.now(),from=Math.max(city.last,now-8*36e5),dt=Math.max(0,(now-from)/1000);
   const active=Math.max(0,(now-Math.max(from,city.frozen))/1000);
   const boosted=Math.max(0,(Math.min(now,city.boost)-Math.max(from,city.frozen))/1000);
-  city.money+=income()*(Math.min(dt,active)+boosted);city.last=now;
+  let earned=income()*(Math.min(dt,active)+boosted);
+  // пока действует вампир соперника, половина заработка уходит ему
+  if(vamp>from){const part=Math.max(0,Math.min(1,(Math.min(now,vamp)-from)/(now-from||1))),taken=earned*part*.5;earned-=taken;blood+=taken}
+  city.money+=earned;city.last=now;
 }
 let audio;
 function tone(f,d=.15,type='square'){
@@ -308,12 +315,12 @@ function tap(i){
     city.money+=spent(b);delete city.b[i];erasing=false;cds.erase=Date.now()+ITEMS.erase.cd*1000;say('Здание снесено, деньги возвращены.');
   }else if(b){
     const [k,l]=b;if(l>=5)return say(B[k].n+': максимальный уровень.');
-    const p=Math.round(B[k].c*l*1.5);
+    const p=god?0:Math.round(B[k].c*l*1.5);
     if(upgradeAt!==i){upgradeAt=i;return say(B[k].n+', уровень '+l+'. Нажмите ещё раз, чтобы улучшить за '+p+' 💵.')}
     if(city.money<p)return say('Не хватает денег: нужно '+p+' 💵.');
     city.money-=p;b[1]++;coins++;say('Здание улучшено! +1 монета');
   }else{
-    const k=chosen;if(score()<(B[k].need||0))return say('Нужно развитие города '+B[k].need+'.');
+    const k=chosen;if(!god&&score()<(B[k].need||0))return say('Нужно развитие города '+B[k].need+'.');
     const p=price(k);if(city.money<p)return say('Не хватает денег: нужно '+p+' 💵.');
     city.money-=p;city.b[i]=[k,1];coins++;say(B[k].n+' построен! +1 монета');
   }
@@ -323,30 +330,32 @@ let upgradeAt=-1;
 const buildBtns=Object.keys(B).map(k=>[k,btn('',()=>{chosen=k;erasing=false;render()},$('build'))]);
 const shopBtns=Object.entries(ITEMS).map(([k,it])=>{
   const card=el('div',null,'card');card.append(el('b',it.n),el('p',it.t+' Перезарядка: '+it.cd+' с.'));
-  const b=btn('',()=>{const have=it.cat?catCoins:coins;if(abil[k]||have<it.p)return;if(it.cat)catCoins-=it.p;else coins-=it.p;abil[k]=true;save();render()},card);
+  const b=btn('',()=>{accrue();const have=it.money?city.money:it.cat?catCoins:coins;if(abil[k]||have<it.p)return;if(it.money)city.money-=it.p;else if(it.cat)catCoins-=it.p;else coins-=it.p;abil[k]=true;save();render()},card);
   $(it.cat?'catitems':'items').appendChild(card);return [k,b];
 });
-const useBtns=['double','erase','steal'].map(k=>[k,btn('',()=>use(k),$('uses'))]);
-const foeBtns=['steal','infect','scratch'].map(k=>[k,btn('',()=>use(k,true),$('attacks'))]);
+const useBtns=['double','erase','steal','shield'].map(k=>[k,btn('',()=>use(k),$('uses'))]);
+const foeBtns=['steal','infect','scratch','vampire'].map(k=>[k,btn('',()=>use(k,true),$('attacks'))]);
 function use(k,foe){
   if(!abil[k]||(cds[k]||0)>Date.now())return;
   accrue();
   if(k==='erase'){erasing=!erasing;say(erasing?'Выберите здание для сноса.':'Отменено.');return render()}
-  if(foe){if(!online)return;online.send({type:'hit',k});$('net').textContent='Способность применена!';if(k==='infect')bite();if(k==='scratch')meow()}
+  if(foe){if(!online)return;online.send({type:'hit',k});$('net').textContent='Способность применена!';if(k==='infect')bite();if(k==='scratch')meow();if(k==='vampire'){myVamp=Date.now()+65000;tone(140,.7,'sawtooth')}}
+  else if(k==='shield'){city.shield=Date.now()+120000;say('Кошачий щит включён на 2 минуты!');meow()}
   else if(k==='double'){city.boost=Date.now()+60000;say('Двойной доход на 60 секунд!')}
   else{city.money+=income()*60;say('Захвачен доход за минуту.')}
   cds[k]=Date.now()+ITEMS[k].cd*1000;save();render();
 }
 const label=(k,foe)=>{const w=Math.ceil(((cds[k]||0)-Date.now())/1000);return ITEMS[k].n+(!abil[k]?' (не куплено)':w>0?' ('+w+' с)':'')};
 function render(){
+  if(god){cds={};city.frozen=0}
   const frozen=Math.ceil((city.frozen-Date.now())/1000),sc=score();
-  $('top').textContent='💵 '+Math.floor(city.money)+' · доход '+income().toFixed(1)+'/с · 🏆 развитие '+sc+(frozen>0?' · ⛔ доход стоит '+frozen+' с':city.boost>Date.now()?' · ×2':'');
+  $('top').textContent=(god?'⚡ РЕЖИМ БОГА · ':'')+'💵 '+Math.floor(city.money)+' · доход '+income().toFixed(1)+'/с · 🏆 развитие '+sc+((city.shield||0)>Date.now()?' · 🛡️ '+Math.ceil((city.shield-Date.now())/1000)+' с':'')+(vamp>Date.now()?' · 🧛 -50%':'')+(frozen>0?' · ⛔ доход стоит '+frozen+' с':city.boost>Date.now()?' · ×2':'');
   $('event').textContent='Событие недели: '+EVENTS[event()][0]+'. '+EVENTS[event()][1]+'.';
   paint(cells,city);
   buildBtns.forEach(([k,b])=>{b.textContent=(chosen===k?'✅ ':'')+B[k].i+' '+B[k].n+' · '+price(k)+(sc<(B[k].need||0)?' 🔒'+B[k].need:'')});
   useBtns.forEach(([k,b])=>{b.textContent=(k==='erase'&&erasing?'Отменить: ':'')+label(k);b.disabled=!abil[k]||(cds[k]||0)>Date.now()});
   foeBtns.forEach(([k,b])=>{b.textContent=label(k);b.disabled=!online||!abil[k]||(cds[k]||0)>Date.now()});
-  shopBtns.forEach(([k,b])=>{const it=ITEMS[k];b.textContent=abil[k]?'Куплено':'Купить за '+it.p+(it.cat?' кот-монет':' монет');b.disabled=abil[k]||(it.cat?catCoins:coins)<it.p});
+  shopBtns.forEach(([k,b])=>{const it=ITEMS[k];b.textContent=abil[k]?'Куплено':'Купить за '+it.p+(it.money?' 💵':it.cat?' кот-монет':' монет');b.disabled=abil[k]||(it.money?city.money:it.cat?catCoins:coins)<it.p});
   document.querySelectorAll('.coins').forEach(n=>n.textContent=coins);$('ck').textContent=catCoins;
   $('ava').textContent=ava;$('title').textContent=title;$('tgid').textContent=tgId?'Ваш Telegram ID: '+tgId:'';
   slots();
@@ -363,6 +372,12 @@ function tab(t){
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 if(tgId===ADMIN){
   const t=btn('Админ',()=>tab('admin'),$('tabs'));t.dataset.t='admin';
+  const gb=btn('⚡ РЕЖИМ БОГА: выкл',()=>{
+    accrue();god=!god;gb.textContent='⚡ РЕЖИМ БОГА: '+(god?'ВКЛ':'выкл');
+    if(god){city.money+=1000000;coins+=1000;catCoins+=1000;city.open=[...Array(SIZE).keys()];Object.keys(ITEMS).forEach(k=>abil[k]=true);tone(880,.6);rain('⚡')}
+    save();render();
+  },$('apow'));
+  gb.style.width='100%';
   [['💵 +10000',()=>city.money+=10000],['🪙 +100 монет',()=>coins+=100],['🐱 +100 кот-монет',()=>catCoins+=100],['🎁 Все способности',()=>Object.keys(ITEMS).forEach(k=>abil[k]=true)],
   ['⏱️ Сбросить перезарядку',()=>{cds={};city.frozen=0}],['🗺️ Открыть всю карту',()=>city.open=[...Array(SIZE).keys()]],['⬆️ Все здания до 5',()=>Object.values(city.b).forEach(b=>b[1]=5)],['🎲 Сменить событие у себя',()=>eventShift++]]
   .forEach(([n,f])=>btn(n,()=>{accrue();f();save();render()},$('apow')));
@@ -388,10 +403,13 @@ $('spin').onclick=()=>{
     tone(win?900:150,.3);render()},1200);
   render();
 };
-const TROLLS={flip:'🙃 Перевернуть экран',shake:'🫨 Землетрясение',tiny:'🐜 Уменьшить экран',colors:'🌈 Безумные цвета',cats:'🐱 Котопад',meow:'📢 Мяу-атака',sold:'💸 «Город продан»',text:'💬 Отправить сообщение'};
-let lastTroll=0,trollTimer,ackTimer;
+const TROLLS={flip:'🙃 Перевернуть экран',shake:'🫨 Землетрясение',tiny:'🐜 Уменьшить экран',colors:'🌈 Безумные цвета',cats:'🐱 Котопад',meow:'📢 Мяу-атака',sold:'💸 «Город продан»',text:'💬 Отправить сообщение',
+mirror:'🪞 Зеркало',blur:'🌫️ Туман',dark:'🌑 Выключить свет',big:'🔍 Гигантский экран',spin:'🌀 Карусель',tilt:'📐 Всё криво',
+bananas:'🍌 Банановый дождь',ghosts:'👻 Нашествие призраков',update:'⏳ Фейковое обновление',scratch:'🐾 Поцарапать',zombie:'🧟 Напугать зомби',run:'🏃 Убегающие кнопки'};
+let lastTroll=0,trollTimer,ackTimer,runTimer;
+function rain(icon){for(let i=0;i<30;i++){const c=el('div',icon,'fallcat');c.style.cssText='position:fixed;z-index:40;pointer-events:none;font-size:2.5rem;top:-60px;left:'+Math.random()*90+'vw';document.body.appendChild(c);c.animate([{transform:'translateY(0)'},{transform:'translateY(115vh) rotate(360deg)'}],{duration:2000+Math.random()*2000,fill:'forwards'})}}
 function calm(){
-  clearTimeout(trollTimer);const s=document.body.style;s.transform=s.animation=s.filter='';$('troll').hidden=true;
+  clearTimeout(trollTimer);clearInterval(runTimer);document.querySelectorAll('button').forEach(b=>b.style.translate='');const s=document.body.style;s.transform=s.animation=s.filter='';$('troll').hidden=true;
   document.querySelectorAll('.fallcat').forEach(n=>n.remove());
 }
 // только временные эффекты: прогресс игрока не меняется
@@ -406,6 +424,18 @@ function trolled(k,text){
   else if(k==='tiny')s.transform='scale(.55)';
   else if(k==='colors')s.filter='hue-rotate(160deg) saturate(2)';
   else if(k==='cats'){for(let i=0;i<30;i++){const c=el('div','🐱','fallcat');c.style.cssText='position:fixed;z-index:40;pointer-events:none;font-size:2.5rem;top:-60px;left:'+Math.random()*90+'vw';document.body.appendChild(c);c.animate([{transform:'translateY(0)'},{transform:'translateY(115vh) rotate(360deg)'}],{duration:2000+Math.random()*2000,fill:'forwards'})}meow()}
+  else if(k==='mirror')s.transform='scaleX(-1)';
+  else if(k==='blur')s.filter='blur(3px)';
+  else if(k==='dark')s.filter='brightness(.12)';
+  else if(k==='big')s.transform='scale(1.35)';
+  else if(k==='spin')s.animation='spin 5s linear';
+  else if(k==='tilt')s.transform='rotate(9deg)';
+  else if(k==='bananas'){rain('🍌');tone(250,.4)}
+  else if(k==='ghosts'){rain('👻');tone(180,.8,'sine')}
+  else if(k==='update'){let n=0;banner('⏳ Обновление города: 0%');runTimer=setInterval(()=>{n+=11;banner(n<99?'⏳ Обновление города: '+n+'%':'😹 Это шутка!')},400)}
+  else if(k==='scratch')flash('scratch');
+  else if(k==='zombie')flash('zombie');
+  else if(k==='run')runTimer=setInterval(()=>document.querySelectorAll('button:not(.cell)').forEach(b=>b.style.translate=(Math.random()*60-30)+'px '+(Math.random()*30-15)+'px'),350);
   else if(k==='meow')[0,1,2,3,4].forEach(i=>setTimeout(meow,i*700));
   else if(k==='sold'){banner('💸 Ваш город продан коту за 1 монетку!');setTimeout(()=>{if(!$('troll').hidden)banner('😹 Шутка! Город на месте.')},2800)}
   else banner('💬 '+String(text||'Привет!').slice(0,80));
@@ -459,18 +489,22 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
     if(d?.type==='city'){const first=!foe;foe={name:String(d.name).slice(0,40),score:+d.score||0,city:clean(d.city)};clearTimeout(timer);if(first)net('Вы в гостях у соперника: ниже его город.');showRoom()}
     else if(d?.type==='hit'&&Object.hasOwn(ITEMS,d.k)&&Date.now()-lastHit>2000){
       lastHit=Date.now();accrue();
+      if(god||(city.shield||0)>Date.now()){conn.send({type:'blocked'});net('🛡️ Щит отразил атаку соперника!');return}
       if(d.k==='steal'){const n=Math.min(500,Math.floor(city.money*.1));city.money-=n;conn.send({type:'loot',n});net('Соперник захватил '+n+' 💵.')}
+      else if(d.k==='vampire'){vamp=Date.now()+60000;net('🧛 Вампир! 60 секунд половина вашего дохода уходит сопернику.');tone(140,.7,'sawtooth')}
       else if(d.k==='infect'){city.frozen=Date.now()+60000;flash('zombie')}
       else if(d.k==='scratch'){city.frozen=Date.now()+30000;flash('scratch')}
       save();render();
     }
     else if(d?.type==='loot'&&(cds.steal||0)>Date.now()&&Date.now()-lastGift>5000){lastGift=Date.now();const n=Math.max(0,Math.min(500,+d.n||0));city.money+=n;net('Захвачено '+n+' 💵.');save()}
+    else if(d?.type==='blood'&&myVamp>Date.now()){const n=Math.max(0,Math.min(1e7,+d.n||0));city.money+=n;net('🧛 Вампир принёс '+Math.floor(n)+' 💵.');save()}
+    else if(d?.type==='blocked'){myVamp=0;net('🛡️ У соперника щит: атака не сработала.')}
     else if(d?.type==='troll'){const ok=!!trolled(d.k,d.text);conn.send({type:'trollok',ok})}
     else if(d?.type==='trollok'){clearTimeout(ackTimer);$('tres').textContent=d.ok?'✅ Дошло: соперник видит шутку.':'⏳ Слишком часто. Подождите 5 секунд.'}
     else if(d?.type==='gift'){city.money+=100;net('Соперник подарил вам 100 💵!');tone(880);save()}
   }
   const link=c=>{conn=c;online=c;render()};
-  const unlink=()=>{conn=online=foe=null;render()};
+  const unlink=()=>{conn=online=foe=null;vamp=myVamp=blood=0;render()};
   function stopScan(){clearTimeout(scanTimer);const p=scout;scout=null;p?.destroy();$('refresh').disabled=$('quick').disabled=false}
   function reset(message){
     clearTimeout(timer);clearTimeout(retry);const p=peer;peer=null;unlink();p?.destroy();
@@ -528,6 +562,7 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
   $('close').onclick=()=>{reset();scan()};
   $('gift').onclick=()=>{accrue();if(!conn||city.money<100)return net('Не хватает денег для подарка.');city.money-=100;conn.send({type:'gift'});net('Подарок отправлен.');save();render()};
   document.querySelector('[data-t="online"]').addEventListener('click',()=>{if(!peer)scan()});
+  setInterval(()=>{if(conn&&blood>=1){accrue();conn.send({type:'blood',n:blood});blood=0}},1000);
   setInterval(()=>{if(conn){conn.send(mine());if(foe)showRoom()}},3000);
   setInterval(()=>{if(!peer&&!scout&&!document.hidden&&!$('online').hidden)scan(true)},25000);
 })();
