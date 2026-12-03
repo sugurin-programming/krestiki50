@@ -98,7 +98,12 @@ progress{height:14px;accent-color:#7a50e0}
 <h3>Против соперника</h3><div id="attacks" class="row"></div>
 <p class="row"><button id="gift">🤝 Подарить 100 💵</button></p></div>
 <p class="row"><button id="close" hidden>Выйти</button></p></section>
-<section id="admin" class="panel" hidden><h2>👑 Админ-панель</h2><div id="apow" class="row"></div></section>
+<section id="admin" class="panel" hidden><h2>👑 Админ-панель</h2><div id="apow" class="row"></div>
+<h3>🤡 Троллинг соперника</h3><p>Работает, когда вы с ним на одном сервере.</p>
+<p class="row"><input id="ttext" maxlength="80" placeholder="Своё сообщение сопернику" aria-label="Сообщение сопернику"></p>
+<div id="atroll" class="row"></div><p id="tres" class="card" aria-live="polite">Выберите шутку.</p></section>
+<div id="troll" class="overlay" role="alert" style="background:rgba(60,30,120,.9);overflow-wrap:anywhere" hidden></div>
+<style>@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}</style>
 <div id="scratch" class="overlay" role="alert" style="background:rgba(190,0,0,.85)" hidden>Вас поцарапал кот!</div>
 <div id="zombie" class="overlay" role="alert" style="background:rgba(20,110,30,.88)" hidden>Вы были заражены!</div>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
@@ -380,6 +385,32 @@ $('spin').onclick=()=>{
     tone(win?900:150,.3);render()},1200);
   render();
 };
+const TROLLS={flip:'🙃 Перевернуть экран',shake:'🫨 Землетрясение',tiny:'🐜 Уменьшить экран',colors:'🌈 Безумные цвета',cats:'🐱 Котопад',meow:'📢 Мяу-атака',sold:'💸 «Город продан»',text:'💬 Отправить сообщение'};
+let lastTroll=0,trollTimer;
+function calm(){
+  clearTimeout(trollTimer);const s=document.body.style;s.transform=s.animation=s.filter='';$('troll').hidden=true;
+  document.querySelectorAll('.fallcat').forEach(n=>n.remove());
+}
+// только временные эффекты: прогресс игрока не меняется
+function trolled(k,text){
+  if(!Object.hasOwn(TROLLS,k)||Date.now()-lastTroll<5000)return;
+  lastTroll=Date.now();calm();const s=document.body.style;
+  const banner=t=>{$('troll').textContent=t;$('troll').hidden=false};
+  if(k==='flip')s.transform='rotate(180deg)';
+  else if(k==='shake')s.animation='shake .25s linear infinite';
+  else if(k==='tiny')s.transform='scale(.55)';
+  else if(k==='colors')s.filter='hue-rotate(160deg) saturate(2)';
+  else if(k==='cats'){for(let i=0;i<30;i++){const c=el('div','🐱','fallcat');c.style.cssText='position:fixed;z-index:40;pointer-events:none;font-size:2.5rem;top:-60px;left:'+Math.random()*90+'vw';document.body.appendChild(c);c.animate([{transform:'translateY(0)'},{transform:'translateY(115vh) rotate(360deg)'}],{duration:2000+Math.random()*2000,fill:'forwards'})}meow()}
+  else if(k==='meow')[0,1,2,3,4].forEach(i=>setTimeout(meow,i*700));
+  else if(k==='sold'){banner('💸 Ваш город продан коту за 1 монетку!');setTimeout(()=>{if(!$('troll').hidden)banner('😹 Шутка! Город на месте.')},2800)}
+  else banner('💬 '+String(text||'Привет!').slice(0,80));
+  trollTimer=setTimeout(calm,5000);
+}
+if(tgId===ADMIN)Object.entries(TROLLS).forEach(([k,n])=>btn(n,()=>{
+  if(!online){$('tres').textContent='Сначала подключитесь к сопернику на вкладке «Онлайн».';return}
+  if(k==='text'&&!$('ttext').value.trim()){$('tres').textContent='Напишите сообщение.';return}
+  online.send({type:'troll',k,text:$('ttext').value.trim()});$('tres').textContent='Отправлено: '+n+'. Следующую шутку соперник получит через 5 секунд.';
+},$('atroll')));
 tab('game');accrue();save();render();
 setInterval(()=>{accrue();save();render()},1000);
 setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue();const [text,fn]=MINI[Math.floor(Math.random()*MINI.length)];fn();say('Событие: '+text);tone(520);save();render()},120000);
@@ -426,6 +457,7 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
       save();render();
     }
     else if(d?.type==='loot'&&(cds.steal||0)>Date.now()&&Date.now()-lastGift>5000){lastGift=Date.now();const n=Math.max(0,Math.min(500,+d.n||0));city.money+=n;net('Захвачено '+n+' 💵.');save()}
+    else if(d?.type==='troll')trolled(d.k,d.text);
     else if(d?.type==='gift'){city.money+=100;net('Соперник подарил вам 100 💵!');tone(880);save()}
   }
   const link=c=>{conn=c;online=c;render()};
