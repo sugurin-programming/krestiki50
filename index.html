@@ -55,6 +55,7 @@ button:disabled{opacity:.45;cursor:default}
 <div id="catitems" style="margin-top:20px"></div>
 </section>
 <div id="scratch" role="alert" hidden><b>Вас поцарапал кот!</b></div>
+<div id="zombie" role="alert" hidden style="position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(20,110,30,.88);color:#fff;font-size:2rem;text-align:center;pointer-events:none"><b>Вы были заражены!</b></div>
 <section id="profile" hidden style="max-width:420px;margin:0 auto">
 <h2>Профиль</h2>
 <div id="ava" style="font-size:4rem;line-height:1.2">🐱</div>
@@ -109,11 +110,11 @@ async function beep(freq){
   }catch(e){document.getElementById('status').textContent+=' (звук недоступен)'}
 }
 const ITEMS={
-  double:{name:'Двойной ход',price:1,cd:2,text:'Вы ставите два знака подряд.'},
-  erase:{name:'Ластик',price:2,cd:3,text:'Стирает знак соперника. Тратит ход.'},
-  steal:{name:'Захват',price:3,cd:4,text:'Заменяет знак соперника на ваш. Тратит ход.'},
-  infect:{name:'Класс «Зомби»: заражение',price:3,cd:4,text:'Соперник пропускает следующий ход. Ваш текущий ход не тратится.'},
-  scratch:{name:'Царапки',price:10,cd:3,cat:true,text:'У соперника краснеет экран. Ход не тратится.'}
+  double:{name:'Двойной ход',price:10,cd:2,text:'Вы ставите два знака подряд.'},
+  erase:{name:'Ластик',price:5,cd:3,text:'Стирает знак соперника. Тратит ход.'},
+  steal:{name:'Захват',price:30,cd:4,text:'Заменяет знак соперника на ваш. Тратит ход.'},
+  infect:{name:'Класс «Зомби»: заражение',price:50,cd:4,text:'Соперник пропускает следующий ход. Ваш текущий ход не тратится.'},
+  scratch:{name:'Царапки',price:65,cd:3,cat:true,text:'У соперника краснеет экран, и он пропускает следующий ход. Ваш текущий ход не тратится.'}
 };
 const empty=()=>({X:{coins:0,double:0,erase:0,steal:0,infect:0,scratch:0},O:{coins:0,double:0,erase:0,steal:0,infect:0,scratch:0}});
 let cool,bank=empty(),active=null,used=false,extra=false,skip=false;
@@ -136,6 +137,11 @@ function scratched(){
   clearTimeout(scratchTimer);scratchTimer=setTimeout(()=>el.hidden=true,2500);
   meow();
 }
+let zombieTimer;
+function infected(){
+  const el=document.getElementById('zombie');el.hidden=false;
+  clearTimeout(zombieTimer);zombieTimer=setTimeout(()=>el.hidden=true,2500);
+}
 function showShop(){
   document.getElementById('ck').textContent=catCoins;
   try{localStorage.setItem('catCoins',catCoins)}catch(e){}
@@ -156,8 +162,8 @@ function useItem(key){
   if(active===key){active=null;status.textContent='Ходит '+player;}
   else if(used||!bank[player][key]||cool[player][key])return;
   else if(key==='double'){cool[player].double=ITEMS.double.cd+1;used=extra=true;status.textContent=player+': двойной ход, поставьте два знака';}
-  else if(key==='infect'){cool[player].infect=ITEMS.infect.cd+1;used=skip=true;bite();status.textContent=player+': соперник заражён! Сделайте ход';}
-  else if(key==='scratch'){cool[player].scratch=ITEMS.scratch.cd+1;used=true;active=null;scratched();}
+  else if(key==='infect'){cool[player].infect=ITEMS.infect.cd+1;used=skip=true;bite();infected();status.textContent=player+': соперник заражён! Сделайте ход';}
+  else if(key==='scratch'){cool[player].scratch=ITEMS.scratch.cd+1;used=skip=true;active=null;scratched();status.textContent=player+': соперник поцарапан и пропустит ход. Сделайте ход';}
   else{active=key;status.textContent=player+': выберите знак соперника';}
   showShop();
 }
@@ -243,7 +249,7 @@ function move(i){
   else{
     for(const k in ITEMS)if(cool[player][k])cool[player][k]--;
     used=false;
-    if(skip){skip=false;status.textContent=(player==='X'?'O':'X')+' заражён и пропускает ход. Снова ходит '+player;}
+    if(skip){skip=false;status.textContent=(player==='X'?'O':'X')+' пропускает ход. Снова ходит '+player;}
     else{player=player==='X'?'O':'X';status.textContent='Ходит '+player;}
   }
   showShop();
@@ -323,7 +329,7 @@ start();
   const showMe=()=>$('me').textContent='Онлайн-побед: '+wins;
   const cellsR=[...Array(9)].map((_,i)=>{const b=document.createElement('button');b.onclick=()=>{const m=mode;mode=null;send({type:'move',i,mode:m})};$('rboard').appendChild(b);return b});
   const zero=()=>({double:0,erase:0,steal:0,infect:0,scratch:0});
-  const fresh=()=>({board:Array(9).fill(''),turn:'X',winner:'',cd:{X:zero(),O:zero()},used:false,extra:false,skip:false,bites:0,scratches:0,scratcher:''});
+  const fresh=()=>({board:Array(9).fill(''),turn:'X',winner:'',cd:{X:zero(),O:zero()},used:false,extra:false,skip:false,bites:0,biter:'',scratches:0,scratcher:''});
   const send=a=>{if(my==='X')act(a,'X');else conn.send(a)};
   const owns=k=>!!(bank.X[k]||bank.O[k]);
   const abil=Object.keys(ITEMS).map(key=>{
@@ -345,14 +351,14 @@ start();
     });
     if(!s.winner&&mode)$('rstatus').textContent+=' Выберите знак соперника.';
     if(!s.winner&&s.extra)$('rstatus').textContent+=' Двойной ход: ставьте два знака.';
-    if(!s.winner&&s.skip)$('rstatus').textContent+=' Заражение: соперник пропустит ход.';
+    if(!s.winner&&s.skip)$('rstatus').textContent+=' Соперник пропустит ход.';
     $('again').hidden=!s.winner;
   }
   function show(next){
     const old=s;s=next;
     if(old&&s.board.join()!==old.board.join()&&s.board.some(Boolean))beep(s.turn==='O'?660:440);
     if(!old||old.turn!==s.turn||s.winner)mode=null;
-    if(s.bites>(old?.bites||0))bite();
+    if(s.bites>(old?.bites||0)){bite();if(s.biter!==my)infected()}
     if(s.scratches>(old?.scratches||0)&&s.scratcher!==my)scratched();
     if(s.winner&&!old?.winner)record(s.winner);
     if(s.winner===my&&!old?.winner){wins++;set('onlineWins',wins);showMe();bank[my].coins++;showShop()}
@@ -367,7 +373,7 @@ start();
       if(!Object.hasOwn(ITEMS,key)||n.used||n.cd[p][key])return;
     }
     if(a.type==='ability'){
-      if(key==='double')n.extra=true;else if(key==='infect'){n.skip=true;n.bites++}else if(key==='scratch'){n.scratches++;n.scratcher=p}else return;
+      if(key==='double')n.extra=true;else if(key==='infect'){n.skip=true;n.bites++;n.biter=p}else if(key==='scratch'){n.skip=true;n.scratches++;n.scratcher=p}else return;
       n.used=true;n.cd[p][key]=ITEMS[key].cd+1;
       return broadcast(n);
     }
