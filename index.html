@@ -69,7 +69,7 @@ progress{height:14px;accent-color:#7a50e0}
 </style>
 <div id="garland" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <h1>❄️ Криминальный город</h1>
-<nav id="tabs" class="row"><button data-t="game">Город</button><button data-t="shop">Магазин</button><button data-t="online">Онлайн</button><button data-t="kot">Кот</button><button data-t="slots">Казино</button><button data-t="games">Игры</button><button data-t="tasks">Задания</button><button data-t="cases">Кейсы</button><button data-t="profile">Профиль</button></nav>
+<nav id="tabs" class="row"><button data-t="game">Город</button><button data-t="shop">Магазин</button><button data-t="online">Онлайн</button><button data-t="kot">Кот</button><button data-t="slots">Казино</button><button data-t="games">Игры</button><button data-t="war">Война</button><button data-t="top">Топ</button><button data-t="tasks">Задания</button><button data-t="cases">Кейсы</button><button data-t="profile">Профиль</button></nav>
 <section id="game" class="panel">
 <div class="card" id="top"></div>
 <div class="card" id="event"></div>
@@ -94,6 +94,12 @@ progress{height:14px;accent-color:#7a50e0}
 <section id="games" class="panel" hidden><h2>🕹️ Мини-игры</h2>
 <p>За игры дают деньги. За хороший результат ещё 1 ключ, раз в день в каждой игре.</p>
 <p id="gmenu" class="row"></p><p id="ginfo" class="card" aria-live="polite">Выберите игру.</p><div id="arena" class="card"></div><p class="row"><button id="gstop" hidden>Остановить</button></p></section>
+<section id="war" class="panel" hidden><h2>⚔️ Война за город</h2><p class="card" id="wstat"></p><p class="card" id="wmsg" aria-live="polite">Наймите армию и нападайте.</p>
+<div id="field" class="card" hidden></div>
+<h3>👥 Война с игроком</h3><p id="wfoe"></p><p>Бой начинается только с согласия соперника. Проигравший отдаёт 15% денег (до 10 000) и одно случайное здание.</p><p id="pvp" class="row"></p>
+<h3>🪖 Армия</h3><p id="recruit" class="row"></p><h3>🗺️ Походы</h3><div id="raids"></div></section>
+<section id="top" class="panel" hidden><h2>🏅 Таблица лидеров</h2><p>Если участвуете, все игроки видят ваш ник, развитие города и число побед.</p>
+<p class="row"><button id="tjoin"></button></p><p id="tsort" class="row"></p><div id="toplist"></div></section>
 <section id="tasks" class="panel" hidden><h2>📋 Задания</h2><p class="card">Ваши ключи: <b class="keys"></b> 🔑</p><div id="quests"></div><p>Выполненные задания можно проходить снова.</p></section>
 <section id="cases" class="panel" hidden><h2>📦 Кейсы</h2><p class="card">Ваши ключи: <b class="keys"></b> 🔑. Ключи даются только за задания.</p>
 <div id="drop" class="card" aria-hidden="true">📦</div><p id="dres" class="card" aria-live="polite">Выберите кейс.</p><div id="caselist"></div></section>
@@ -174,6 +180,12 @@ button:not(.cell):not(#cat):not(:disabled):hover{filter:brightness(1.12)}
 @keyframes earn{0%{opacity:0;transform:translate(-50%,8px) scale(.6)}20%{opacity:1;transform:translate(-50%,-6px) scale(1.1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-30px)}}
 @media (prefers-reduced-motion:reduce){.earn{opacity:1}}
 </style>
+<style id="war-style">
+#field{position:relative;height:150px;overflow:hidden;background:linear-gradient(var(--bg),var(--cell))}
+.unit,.blast{position:absolute;font-size:1.4rem}.blast{font-size:2rem;animation:won .5s ease-out}
+.rank{display:flex;gap:10px;align-items:center;animation:appear .4s ease-out backwards}.rank span{flex:1;min-width:0;overflow-wrap:anywhere}
+.rank.me{border:3px solid #f2b21d}
+</style>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 // Связь через MQTT-посредника: все сообщения идут через сервер, прямое соединение не нужно
@@ -201,6 +213,7 @@ button:not(.cell):not(#cat):not(:disabled):hover{filter:brightness(1.12)}
       end(){ended=true;clearTimeout(delay);list.forEach(c=>c.end(false))}
     };
   }
+  window.multiBroker=multi;
   class Emitter{
     constructor(){this.h={}}
     on(e,f){(this.h[e]=this.h[e]||[]).push(f)}
@@ -431,7 +444,7 @@ function render(){
   shopBtns.forEach(([k,b])=>{const it=ITEMS[k];b.textContent=abil[k]?'Куплено':'Купить за '+it.p+(it.money?' 💵':it.cat?' кот-монет':' монет');b.disabled=abil[k]||(it.money?city.money:it.cat?catCoins:coins)<it.p});
   document.querySelectorAll('.coins').forEach(n=>n.textContent=coins);$('ck').textContent=catCoins;
   $('ava').textContent=ava;$('title').textContent=title;$('tgid').textContent=tgId?'Ваш Telegram ID: '+tgId:'';
-  slots();catRender();renderCases();
+  slots();catRender();renderCases();window.warRender?.();
   $('tstate').textContent=online?'🟢 Соперник подключён':'🔴 Соперника нет: сначала подключитесь на вкладке «Онлайн»';
   $('pinfo').textContent='Уровень мэра '+(Math.floor(sc/200)+1)+' · развитие '+sc+' · зданий '+Object.keys(city.b).length+' · территорий '+city.open.length+'/'+SIZE;
 }
@@ -615,13 +628,127 @@ function renderCases(){
   questRows.forEach(r=>{const n=Math.min(r.goal,quests.n[r.k]||0);r.info.textContent=n+' из '+r.goal+' · награда: '+r.reward+' 🔑';r.bar.value=n;r.b.textContent='Забрать';r.b.disabled=n<r.goal});
   caseBtns.forEach(([c,b])=>{b.textContent='Открыть за '+c.p+' 🔑';b.disabled=opening||keys<c.p});
 }
+// ---------- война за город ----------
+let warData=()=>{},warReset=()=>{};
+const UNITS={s:{n:'🪖 Солдат',c:100,p:1},t:{n:'🚜 Танк',c:1000,p:12},j:{n:'✈️ Истребитель',c:5000,p:70}};
+const armyState=()=>({s:0,t:0,j:0,...load('army',{})});
+let army=armyState(),wars=+get('wars')||0,warBusy=false,pvp=null,warWait=0;
+(()=>{
+  const saveWar=()=>{set('army',JSON.stringify(army));set('wars',wars);save();render()};
+  const power=()=>Object.entries(UNITS).reduce((a,[k,u])=>a+u.p*army[k],0);
+  const guard=()=>Object.values(city.b).reduce((a,[k,l])=>a+(k==='police'?l*5:0),0);
+  const say2=t=>$('wmsg').textContent=t;
+  const losses=part=>{for(const k in army)army[k]-=Math.ceil(army[k]*part)};
+  const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function battle(won,done){
+    warBusy=true;const f=$('field');f.replaceChildren();f.hidden=false;f.scrollIntoView({block:'nearest'});say2('⚔️ Идёт бой…');
+    for(let i=0;i<14;i++){
+      const left=i<7,u=el('span',['🪖','🚜','✈️'][i%3],'unit');u.style.top=(i%7)*20+4+'px';u.style[left?'left':'right']='0';f.appendChild(u);
+      if(!quiet)u.animate([{transform:'translateX(0)'},{transform:'translateX('+(left?1:-1)*(90+Math.random()*60)+'px)'}],{duration:1400+Math.random()*700,fill:'forwards',easing:'ease-in'});
+    }
+    for(let i=0;i<9;i++)setTimeout(()=>{const x=el('span','💥','blast');x.style.left=30+Math.random()*40+'%';x.style.top=Math.random()*110+'px';f.appendChild(x);tone(70+Math.random()*80,.12,'sawtooth');setTimeout(()=>x.remove(),500)},700+i*220);
+    setTimeout(()=>{warBusy=false;f.replaceChildren(el('div',won?'🏆':'🏳️','trophy'));tone(won?950:130,.6);done();render()},3000);
+    render();
+  }
+  // походы на вражеские города (без соперника)
+  const FOES=[['🏚️ Лагерь бандитов',10,600,0],['🌃 Район мафии',80,5000,1],['🏯 Крепость босса',500,40000,5],['🐲 Город дракона',2500,200000,20]];
+  const raidBtns=FOES.map(([n,def,money,k])=>{
+    const card=el('div',null,'card');card.append(el('b',n),el('p','Защита '+def+' ⚔️ · добыча '+money+' 💵'+(k?' и '+k+' 🔑':'')));
+    const b=btn('Напасть',()=>{
+      if(warBusy||pvp||!power()||warWait>Date.now())return;
+      const won=power()*(.8+Math.random()*.4)>=def;warWait=Date.now()+30000;
+      // итог считается и сохраняется сразу, бой только показывает его
+      accrue();losses(won?.15:.5);if(won){city.money+=money;keys+=k;wars++}
+      saveWar();battle(won,()=>say2(won?'Победа! Добыча: '+money+' 💵'+(k?' и '+k+' 🔑':'')+'. Потери 15% войск.':'Поражение. Потеряна половина войск.'));
+    },card);
+    $('raids').appendChild(card);return b;
+  });
+  const shop=Object.entries(UNITS).map(([k,u])=>[k,u,[1,10].map(n=>[n,btn('',()=>{accrue();if(city.money<u.c*n||pvp)return;city.money-=u.c*n;army[k]+=n;tone(500,.08);saveWar()},$('recruit'))])]);
+  // война между игроками: только с согласия соперника
+  const ask=btn('⚔️ Объявить войну сопернику',()=>{
+    if(!online||pvp||warBusy||!power())return;
+    pvp={id:Math.random().toString(36).slice(2),role:'a',at:Date.now()};online.send({type:'warAsk',id:pvp.id});say2('Вызов отправлен. Ждём согласия соперника…');render();
+  },$('pvp'));
+  const yes=btn('✅ Принять бой',()=>{if(!online||pvp?.role!=='b'||pvp.accepted)return;pvp.accepted=true;pvp.at=Date.now();online.send({type:'warYes',id:pvp.id,p:power()+guard()});say2('Бой принят!');render()},$('pvp'));
+  const no=btn('❌ Отказаться',()=>{if(pvp?.role!=='b'||pvp.accepted)return;online?.send({type:'warNo',id:pvp.id});pvp=null;say2('Вы отказались от боя.');render()},$('pvp'));
+  function finishPvp(won){
+    accrue();losses(won?.2:.5);const id=pvp.id;
+    if(won){wars++;pvp={id,role:'win',at:Date.now()}}
+    else{
+      const money=Math.min(10000,Math.floor(city.money*.15)),list=Object.keys(city.b),i=list[Math.floor(Math.random()*list.length)];
+      let lost=null;city.money-=money;if(i!==undefined){lost=city.b[i][0];delete city.b[i]}
+      online?.send({type:'spoils',id,money,b:lost});pvp=null;
+    }
+    saveWar();battle(won,()=>say2(won?'Вы победили! Ждём трофеи.':'Поражение: соперник забрал 15% денег (до 10 000) и одно здание.'));
+  }
+  warData=d=>{
+    if(d.type==='warAsk'){
+      if(pvp||warBusy||god||(city.shield||0)>Date.now())return online?.send({type:'warNo',id:d.id});
+      pvp={id:String(d.id),role:'b',at:Date.now()};say2('⚔️ Соперник объявил вам войну! Откройте «Война» и примите или отклоните бой.');$('net').textContent='⚔️ Вам объявили войну! Откройте вкладку «Война».';tone(200,.5)
+    }else if(!pvp||d.id!==pvp.id)return;
+    else if(d.type==='warNo'&&pvp.role==='a'){pvp=null;say2('Соперник отказался от боя.')}
+    else if(d.type==='warYes'&&pvp.role==='a'&&!pvp.accepted){
+      const won=power()*(.8+Math.random()*.4)>(+d.p||0)*(.8+Math.random()*.4);
+      online.send({type:'warEnd',id:pvp.id,aWon:won});finishPvp(won);
+    }else if(d.type==='warEnd'&&pvp.role==='b'&&pvp.accepted)finishPvp(!d.aWon);
+    else if(d.type==='spoils'&&pvp.role==='win'){
+      const money=Math.max(0,Math.min(10000,+d.money||0)),got=Object.hasOwn(B,d.b)?d.b:null;pvp=null;city.money+=money;if(got)inv[got]=(inv[got]||0)+1;saveWar();
+      setTimeout(()=>say2('🏆 Трофеи: '+money+' 💵'+(got?' и здание «'+B[got].n+'» (ставится бесплатно).':'.')),3100);
+    }
+    render();
+  };
+  warReset=()=>{if(pvp){pvp=null;say2('Связь с соперником прервана, война отменена.')}};
+  window.warRender=()=>{
+    if(pvp&&pvp.role!=='win'&&Date.now()-pvp.at>45000){pvp=null;say2('Время вызова истекло.')}
+    $('wstat').textContent='Сила армии: '+power()+' ⚔️ · защита полиции: +'+guard()+' · побед: '+wars;
+    shop.forEach(([k,u,list])=>list.forEach(([n,b])=>{b.textContent=u.n+' ×'+n+' · '+u.c*n+' 💵 (есть '+army[k]+')';b.disabled=city.money<u.c*n||!!pvp}));
+    const w=Math.ceil((warWait-Date.now())/1000);
+    raidBtns.forEach(b=>{b.textContent=w>0?'Армия отдыхает: '+w+' с':'Напасть';b.disabled=w>0||warBusy||!!pvp||!power()});
+    ask.disabled=!online||!!pvp||warBusy||!power();yes.hidden=no.hidden=!(pvp?.role==='b'&&!pvp.accepted);
+    $('wfoe').textContent=online?'🟢 Соперник подключён':'🔴 Подключитесь к сопернику на вкладке «Онлайн»';
+  };
+})();
+// ---------- таблица лидеров ----------
+(()=>{
+  const TOP='city-sugurin-programming/v3/top/';
+  const pid=get('pid')||Math.random().toString(36).slice(2,12);set('pid',pid);
+  const players=new Map();let client,ready=false;
+  const entry=()=>({mid:Math.random().toString(36).slice(2),id:pid,n:nick(),s:score(),w:wars,at:Date.now()});
+  function publish(){if(client&&ready&&get('top')==='on'){const m=entry();players.set(pid,m);client.publish(TOP+pid,JSON.stringify(m),{qos:1,retain:true})}}
+  function draw(){
+    const key=$('tsort').dataset.k||'s';
+    const list=[...players.values()].filter(p=>Date.now()-p.at<30*864e5).sort((a,b)=>b[key]-a[key]).slice(0,20);
+    $('toplist').replaceChildren(...list.map((p,i)=>{const row=el('div',null,'card rank'+(p.id===pid?' me':''));row.style.animationDelay=i*.05+'s';row.append(el('b',['🥇','🥈','🥉'][i]||(i+1)+'.'),el('span',p.n),el('b',key==='s'?'🏆 '+p.s:'⚔️ '+p.w));return row}));
+    if(!list.length)$('toplist').textContent=ready?'Пока никого нет. Станьте первым!':'Загружаем таблицу…';
+    $('tjoin').textContent=get('top')==='on'?'🚪 Убрать меня из таблицы':'✅ Участвовать в таблице';
+  }
+  function connect(){
+    if(client||!window.multiBroker)return;
+    client=window.multiBroker();
+    client.on('connect',()=>{ready=true;client.subscribe(TOP+'+',{qos:1},()=>{publish();draw()});draw()});
+    client.on('message',(t,body)=>{try{
+      const p=JSON.parse(body.toString()),id=t.slice(TOP.length);if(!p||p.id!==id)return;
+      if(p.gone){players.delete(id)}else if(!players.has(id)||players.get(id).at<=p.at)players.set(id,{id,n:String(p.n).slice(0,40),s:Math.max(0,+p.s||0),w:Math.max(0,+p.w||0),at:Math.min(Date.now(),+p.at||0)});
+      draw();
+    }catch(e){}});
+  }
+  $('tjoin').onclick=()=>{
+    connect();
+    if(get('top')==='on'){set('top','off');players.delete(pid);client?.publish(TOP+pid,JSON.stringify({mid:Math.random().toString(36).slice(2),id:pid,gone:true}),{qos:1,retain:true})}
+    else{set('top','on');publish()}
+    draw();
+  };
+  [['s','🏆 По развитию'],['w','⚔️ По победам']].forEach(([k,n])=>btn(n,()=>{$('tsort').dataset.k=k;draw()},$('tsort')));
+  document.querySelector('[data-t="top"]').addEventListener('click',()=>{connect();publish();draw()});
+  setInterval(publish,60000);
+})();
 tab('game');accrue();save();render();
 setInterval(()=>{accrue();save();render()},1000);
 setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue();const [text,fn]=MINI[Math.floor(Math.random()*MINI.length)];fn();say('Событие: '+text);tone(520);save();render()},120000);
 (function cloud(){
   const store=tg?.initData&&tg.isVersionAtLeast?.('6.9')?tg.CloudStorage:null;
   if(!store){$('sync').textContent='Прогресс сохраняется на этом устройстве.';return}
-  const KEYS=['keys','inv','quests','cat','city','coins','catCoins','abil','cds','nick','ava','profile'];
+  const KEYS=['army','wars','keys','inv','quests','cat','city','coins','catCoins','abil','cds','nick','ava','profile'];
   const pack=()=>JSON.stringify(Object.fromEntries(KEYS.map(k=>[k,get(k)]).filter(x=>x[1]!==null)));
   let busy=false;
   const push=()=>{if(busy)return;busy=true;const at=Date.now();store.setItem('city_save',JSON.stringify({at,data:pack()}),(err,ok)=>{busy=false;if(!err&&ok){set('citySavedAt',at);$('sync').textContent='Сохранено в облаке Telegram.'}else $('sync').textContent='Облако недоступно, сохранено на устройстве.'})};
@@ -629,7 +756,7 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
     if(err){$('sync').textContent='Облако недоступно.';return}
     try{const c=v&&JSON.parse(v);
       if(c&&c.at>(+get('citySavedAt')||0)){const d=JSON.parse(c.data);set('citySavedAt',c.at);
-        if(+get('citySavedAt')===c.at){window.onbeforeunload=null;KEYS.forEach(k=>{if(typeof d[k]==='string')set(k,d[k])});city=grow(load('city',city));coins=+get('coins')||0;catCoins=+get('catCoins')||0;abil=load('abil',abil);cds=load('cds',{});ava=get('ava')||ava;cat=catState();keys=+get('keys')||0;inv=load('inv',{})||{};quests={n:{},day:'',...load('quests',{})};$('nick').value=get('nick')||$('nick').value;render()}}
+        if(+get('citySavedAt')===c.at){window.onbeforeunload=null;KEYS.forEach(k=>{if(typeof d[k]==='string')set(k,d[k])});city=grow(load('city',city));coins=+get('coins')||0;catCoins=+get('catCoins')||0;abil=load('abil',abil);cds=load('cds',{});ava=get('ava')||ava;cat=catState();army=armyState();wars=+get('wars')||0;keys=+get('keys')||0;inv=load('inv',{})||{};quests={n:{},day:'',...load('quests',{})};$('nick').value=get('nick')||$('nick').value;render()}}
     }catch(e){}
     push();setInterval(push,10000);
   });
@@ -665,12 +792,13 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
     else if(d?.type==='loot'&&(cds.steal||0)>Date.now()&&Date.now()-lastGift>5000){lastGift=Date.now();const n=Math.max(0,Math.min(500,+d.n||0));city.money+=n;net('Захвачено '+n+' 💵.');save()}
     else if(d?.type==='blood'&&myVamp>Date.now()){const n=Math.max(0,Math.min(1e7,+d.n||0));city.money+=n;net('🧛 Вампир принёс '+Math.floor(n)+' 💵.');save()}
     else if(d?.type==='blocked'){myVamp=0;net('🛡️ У соперника щит: атака не сработала.')}
+    else if(/^(war|spoils)/.test(d?.type))warData(d);
     else if(d?.type==='troll'){const ok=!!trolled(d.k,d.text);conn.send({type:'trollok',ok})}
     else if(d?.type==='trollok'){clearTimeout(ackTimer);$('tres').textContent=d.ok?'✅ Дошло: соперник видит шутку.':'⏳ Слишком часто. Подождите 5 секунд.'}
     else if(d?.type==='gift'){city.money+=100;net('Соперник подарил вам 100 💵!');tone(880);save()}
   }
   const link=c=>{conn=c;online=c;render()};
-  const unlink=()=>{conn=online=foe=null;vamp=myVamp=blood=0;render()};
+  const unlink=()=>{warReset();conn=online=foe=null;vamp=myVamp=blood=0;render()};
   function stopScan(){clearTimeout(scanTimer);const p=scout;scout=null;p?.destroy();$('refresh').disabled=$('quick').disabled=false}
   function reset(message){
     clearTimeout(timer);clearTimeout(retry);const p=peer;peer=null;unlink();p?.destroy();
