@@ -371,7 +371,11 @@ const price=k=>god?0:Math.round(B[k].c*(EVENTS[event()][3]?.(k)??1));
 const spent=([k,l])=>{let s=Math.round(B[k].c*.7);for(let i=1;i<l;i++)s+=Math.round(B[k].c*i*1.5);return s};
 const landPrice=()=>god?0:300*(city.open.length-8);
 const say=t=>$('msg').textContent=t;
-function save(){set('city',JSON.stringify(city));set('coins',coins);set('catCoins',catCoins);set('abil',JSON.stringify(abil));set('cds',JSON.stringify(cds));set('keys',keys);set('dna',JSON.stringify(dna));set('inv',JSON.stringify(inv));set('quests',JSON.stringify(quests))}
+// время последнего изменения построек: по нему выбирается самое свежее сохранение
+const citySig=()=>JSON.stringify([city.b,city.open]);
+const bootEdit=+get('editAt')||0;
+let lastSig=citySig();
+function save(){const sig=citySig();if(sig!==lastSig){lastSig=sig;set('editAt',Date.now());window.cloudSoon?.()}set('city',JSON.stringify(city));set('coins',coins);set('catCoins',catCoins);set('abil',JSON.stringify(abil));set('cds',JSON.stringify(cds));set('keys',keys);set('dna',JSON.stringify(dna));set('inv',JSON.stringify(inv));set('quests',JSON.stringify(quests))}
 function accrue(){
   const now=Date.now(),from=Math.max(city.last,now-8*36e5),dt=Math.max(0,(now-from)/1000);
   const active=Math.max(0,(now-Math.max(from,city.frozen))/1000);
@@ -407,7 +411,7 @@ function tap(i){
     city.money-=p;city.open.push(i);count('land');say('Территория куплена.');
   }else if(erasing){
     if(!b)return say('Выберите здание для сноса.');
-    city.money+=spent(b);delete city.b[i];erasing=false;cds.erase=tgId===ADMIN?0:Date.now()+ITEMS.erase.cd*1000;say('Здание снесено, деньги возвращены.');
+    city.money+=spent(b);delete city.b[i];erasing=tgId===ADMIN;cds.erase=tgId===ADMIN?0:Date.now()+ITEMS.erase.cd*1000;say('Здание снесено, деньги возвращены.'+(erasing?' Ластик ещё включён.':''));
   }else if(b){
     const [k,l]=b;if(l>=MAXL)return say(B[k].n+': максимальный уровень.');
     const p=god?0:Math.round(B[k].c*l*1.5);
@@ -453,7 +457,7 @@ function render(){
   $('event').textContent='Событие недели: '+EVENTS[event()][0]+'. '+EVENTS[event()][1]+'.';
   paint(cells,city);
   buildBtns.forEach(([k,b])=>{b.hidden=B[k].admin?tgId!==ADMIN:!!B[k].box&&!inv[k]&&!god;b.textContent=(chosen===k?'✅ ':'')+B[k].i+' '+B[k].n+' · '+(inv[k]?'бесплатно ×'+inv[k]:price(k)+(sc<(B[k].need||0)?' 🔒'+B[k].need:''))});
-  useBtns.forEach(([k,b])=>{b.textContent=(k==='erase'&&erasing?'Отменить: ':'')+label(k);b.disabled=!abil[k]||(cds[k]||0)>Date.now()});
+  useBtns.forEach(([k,b])=>{b.textContent=k==='erase'&&erasing&&tgId===ADMIN?'✅ Ластик включён (нажмите, чтобы выключить)':(k==='erase'&&erasing?'Отменить: ':'')+label(k);b.disabled=!abil[k]||(cds[k]||0)>Date.now()});
   foeBtns.forEach(([k,b])=>{b.textContent=label(k);b.disabled=!online||!abil[k]||(cds[k]||0)>Date.now()});
   shopBtns.forEach(([k,b])=>{const it=ITEMS[k];b.textContent=abil[k]?'Куплено':'Купить за '+it.p+(it.money?' 💵':it.cat?' кот-монет':' монет');b.disabled=abil[k]||(it.money?city.money:it.cat?catCoins:coins)<it.p});
   document.querySelectorAll('.coins').forEach(n=>n.textContent=coins);$('ck').textContent=catCoins;
@@ -859,33 +863,48 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
 (function cloud(){
   const store=tg?.initData&&tg.isVersionAtLeast?.('6.9')?tg.CloudStorage:null;
   if(!store){$('sync').textContent='Прогресс сохраняется на этом устройстве.';return}
-  const KEYS=['dna','pid','friends','friendsOn','army','wars','keys','inv','quests','cat','city','coins','catCoins','abil','cds','nick','ava','profile'];
+  const KEYS=['editAt','dna','pid','friends','friendsOn','army','wars','keys','inv','quests','cat','city','coins','catCoins','abil','cds','nick','ava','profile'];
   const pack=()=>JSON.stringify(Object.fromEntries(KEYS.map(k=>[k,get(k)]).filter(x=>x[1]!==null)));
-  // в одной ячейке облака помещается 4096 символов, поэтому большое сохранение делится на части
-  let busy=false;
-  const put=(k,v)=>new Promise((ok,no)=>store.setItem(k,v,(e,r)=>!e&&r?ok():no()));
+  // в одной ячейке облака помещается 4096 символов, поэтому большое сохранение делится на части.
+  // Части пишутся по очереди в набор a или b, чтобы прерванная запись не портила прошлое сохранение.
+  const put=(k,v)=>new Promise((ok,no)=>store.setItem(k,v,(e,r)=>!e&&r?ok():no(e)));
   const read=k=>new Promise((ok,no)=>store.getItem(k,(e,v)=>e?no(e):ok(v)));
-  async function push(){
-    if(busy)return;busy=true;const at=Date.now();
-    try{
-      const parts=pack().match(/[\s\S]{1,4000}/g);
-      for(let i=0;i<parts.length;i++)await put('city_save_'+i,at+'|'+parts[i]);
-      await put('city_save',JSON.stringify({at,n:parts.length}));
-      set('citySavedAt',at);$('sync').textContent='Сохранено в облаке Telegram.';
-    }catch(e){$('sync').textContent='Облако недоступно, сохранено на устройстве.'}
-    busy=false;
+  async function fetchCloud(){
+    const v=await read('city_save');if(!v)return null;
+    const c=JSON.parse(v);let text=c.data;
+    if(!text){text='';for(let i=0;i<c.n;i++){const part=await read('city_save_'+(c.slot?c.slot+'_':'')+i);if(!part?.startsWith(c.at+'|'))throw new Error('part');text+=part.slice(part.indexOf('|')+1)}}
+    const d=JSON.parse(text);return {c,d,edit:+d.editAt||0};
   }
-  (async()=>{
+  const progress=c=>{try{return Object.values(c.b).reduce((a,v)=>a+(+v[1]||1),0)*100+c.open.length}catch(e){return 0}};
+  // облако берётся, только если постройки там новее; у старых сохранений без даты побеждает более развитый город
+  const newer=(r,mine)=>r.edit!==mine?r.edit>mine:!mine&&progress(grow(JSON.parse(r.d.city||'null')||{v:3,b:{},open:[]}))>progress(city);
+  function apply(d){
+    KEYS.forEach(k=>{if(typeof d[k]==='string')set(k,d[k])});city=grow(load('city',city));coins=+get('coins')||0;catCoins=+get('catCoins')||0;abil=load('abil',abil);cds=load('cds',{});ava=get('ava')||ava;cat=catState();dna=dnaState();army=armyState();wars=+get('wars')||0;keys=+get('keys')||0;inv=load('inv',{})||{};quests={n:{},day:'',...load('quests',{})};$('nick').value=get('nick')||$('nick').value;
+    lastSig=citySig();accrue();save();render();
+  }
+  let busy=false,ready=false,sent=0,slot='a',soon;
+  async function sync(first){
+    if(busy)return;busy=true;
     try{
-      const v=await read('city_save'),c=v&&JSON.parse(v);
-      if(c&&c.at>(+get('citySavedAt')||0)){
-        let text=c.data;
-        if(!text){text='';for(let i=0;i<c.n;i++){const part=await read('city_save_'+i);if(!part?.startsWith(c.at+'|'))throw 0;text+=part.slice(part.indexOf('|')+1)}}
-        const d=JSON.parse(text);set('citySavedAt',c.at);window.onbeforeunload=null;KEYS.forEach(k=>{if(typeof d[k]==='string')set(k,d[k])});city=grow(load('city',city));coins=+get('coins')||0;catCoins=+get('catCoins')||0;abil=load('abil',abil);cds=load('cds',{});ava=get('ava')||ava;cat=catState();dna=dnaState();army=armyState();wars=+get('wars')||0;keys=+get('keys')||0;inv=load('inv',{})||{};quests={n:{},day:'',...load('quests',{})};$('nick').value=get('nick')||$('nick').value;render()
+      let r=null;
+      try{r=await fetchCloud()}catch(e){
+        // повреждённое облако перезаписываем только своим непустым городом
+        if(e?.message!=='part'&&!(e instanceof SyntaxError))throw e;
+        if(!Object.keys(city.b).length)throw e;
       }
-    }catch(e){$('sync').textContent='Не удалось прочитать облако.'}
-    push();setInterval(push,10000);
-  })();
+      if(r){slot=r.c.slot==='a'?'b':'a';if(newer(r,first?bootEdit:+get('editAt')||0)){apply(r.d);sent=+get('editAt')||0}}
+      ready=true;
+      const at=Date.now(),parts=pack().match(/[\s\S]{1,4000}/g),edited=+get('editAt')||0;
+      for(let i=0;i<parts.length;i++)await put('city_save_'+slot+'_'+i,at+'|'+parts[i]);
+      await put('city_save',JSON.stringify({at,n:parts.length,slot}));
+      slot=slot==='a'?'b':'a';sent=edited;$('sync').textContent='Сохранено в облаке Telegram.';
+    }catch(e){$('sync').textContent='Облако не отвечает, город сохранён на устройстве.'}
+    busy=false;
+    if((+get('editAt')||0)>sent&&ready)window.cloudSoon();
+  }
+  window.cloudSoon=()=>{clearTimeout(soon);soon=setTimeout(()=>sync(!ready),1500)};
+  sync(true);setInterval(()=>sync(!ready),10000);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){accrue();save();sync(!ready)}});
 })();
 // ---------- онлайн ----------
 (()=>{
