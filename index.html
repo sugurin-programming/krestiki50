@@ -97,7 +97,7 @@ progress{height:14px;accent-color:#7a50e0}
 <section id="war" class="panel" hidden><h2>⚔️ Война за город</h2><p class="card" id="wstat"></p><p class="card" id="wmsg" aria-live="polite">Наймите армию и нападайте.</p>
 <div id="field" class="card" hidden></div>
 <h3>👥 Война с игроком</h3><p id="wfoe"></p><p>Бой начинается только с согласия соперника. Проигравший отдаёт 15% денег (до 10 000) и одно случайное здание.</p><p id="pvp" class="row"></p>
-<h3>🪖 Армия</h3><p id="recruit" class="row"></p><h3>🧪 Лаборатория суперсолдат</h3><p id="dna" class="card"></p><p>ДНК выпадает из ДНК-кейса на вкладке «Кейсы».</p><div id="craft"></div><h3>🗺️ Походы</h3><div id="raids"></div></section>
+<h3>🪖 Армия</h3><p id="recruit" class="row"></p><h3>🧪 Лаборатория суперсолдат</h3><p id="dna" class="card"></p><p>ДНК выпадает из ДНК-кейса на вкладке «Кейсы».</p><div id="labgame" class="card" hidden></div><div id="craft"></div><h3>🛡️ Мини-игра: защита базы</h3><p>Нажимайте на врагов, пока они не дошли до базы. Продержитесь 25 секунд. Победа даёт деньги и солдат, 20 и больше уничтоженных врагов — ещё и ДНК.</p><p id="definfo" class="card" aria-live="polite">Готовы к обороне?</p><div id="defield" class="card" hidden></div><p id="defstart" class="row"></p><h3>🗺️ Походы</h3><div id="raids"></div></section>
 <section id="top" class="panel" hidden><h2>🏅 Таблица лидеров</h2><p>Если участвуете, все игроки видят ваш ник, развитие города и число побед.</p>
 <p class="row"><button id="tjoin"></button></p><p id="tsort" class="row"></p><div id="toplist"></div></section>
 <section id="friends" class="panel" hidden><h2>👥 Друзья</h2>
@@ -194,6 +194,9 @@ button:not(.cell):not(#cat):not(:disabled):hover{filter:brightness(1.12)}
 </style>
 
 <style>#city .cell,#other .cell{margin:0;min-height:0;overflow:hidden}#city,#other{padding:6px}.cell[data-rank=blue]{box-shadow:inset 0 0 0 2px #39f}.cell[data-rank=gold]{box-shadow:inset 0 0 0 2px #fb0}.cell[data-rank=max]{box-shadow:inset 0 0 0 2px #f3c,0 0 6px #f3c}</style>
+
+<style>.dnapad{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:260px;margin:10px auto}.dnapad button{font-size:2.4rem;min-height:80px;margin:0}.dnapad button:disabled{opacity:.6}.dnapad button.lit{opacity:1!important;transform:scale(1.12);box-shadow:0 0 24px #3cf;filter:brightness(1.4)}
+#defield{position:relative;height:240px;overflow:hidden;padding:0;touch-action:manipulation}#defield .base{position:absolute;left:2px;top:96px;font-size:2rem}#defield button.enemy{position:absolute;width:48px;height:48px;min-height:0;margin:0;padding:0;font-size:1.8rem;background:none!important;border:0!important;box-shadow:none!important}#defield .blast{position:absolute;font-size:2rem}</style>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 // Связь через MQTT-посредника: все сообщения идут через сервер, прямое соединение не нужно
@@ -760,19 +763,74 @@ const canCraft=r=>!pvp&&!warBusy&&army.s>=r.s&&city.money>=r.m&&Object.keys(GENE
 const crafts=Object.entries(RECIPES).map(([k,r])=>{
   const card=el('div',null,'card'),have=el('p');
   card.append(el('b',UNITS[k].n+' · сила '+UNITS[k].p),el('p','Нужно: '+Object.keys(GENES).filter(g=>r[g]).map(g=>r[g]+' '+GENES[g].n).join(', ')+', '+r.s+' 🪖 солдат, '+r.m+' 💵'),have);
-  const b=btn('🧪 Создать',()=>{
-    accrue();if(!canCraft(r))return;
-    Object.keys(GENES).forEach(g=>dna[g]-=r[g]||0);army.s-=r.s;city.money-=r.m;army[k]++;
-    set('army',JSON.stringify(army));$('wmsg').textContent='Создан: '+UNITS[k].n+'!';tone(520,.2);setTimeout(()=>tone(1040,.4),180);save();render();
-    if(!still())card.animate([{transform:'scale(1)'},{transform:'scale(1.06)',boxShadow:'0 0 30px #3f8'},{transform:'scale(1)'}],700);
-  },card);
+  const b=btn('🎮 Создать в мини-игре',()=>startLab(k,r),card);
   $('craft').appendChild(card);return {k,r,have,b};
 });
+// мини-игра: повторить цепочку ДНК
+const BASES=[['🟢',330],['🔵',440],['🟣',550],['🟡',660]],LENGTH={su:4,cy:6,ti:8};
+let labRun=null;
+function startLab(k,r){
+  accrue();if(labRun||!canCraft(r))return;
+  const box=$('labgame'),info=el('p'),pad=el('div',null,'dnapad'),run=labRun={seq:Array.from({length:LENGTH[k]},()=>Math.floor(Math.random()*4)),step:0,input:false};
+  const keys4=BASES.map(([icon],i)=>{const b=btn(icon,()=>press(i),pad);b.setAttribute('aria-label','Ген '+(i+1));return b});
+  const stop=btn('✖️ Отмена',()=>{if(labRun!==run)return;labRun=null;box.hidden=true;render()});
+  box.replaceChildren(el('b','🧬 Сборка: '+UNITS[k].n),info,pad,stop);box.hidden=false;box.scrollIntoView({block:'center'});
+  const light=i=>{keys4[i].classList.add('lit');tone(BASES[i][1],.2,'sine');setTimeout(()=>keys4[i].classList.remove('lit'),380)};
+  info.textContent='Запомните цепочку из '+run.seq.length+' генов…';keys4.forEach(b=>b.disabled=true);
+  run.seq.forEach((v,n)=>setTimeout(()=>{if(labRun===run)light(v)},900+n*650));
+  setTimeout(()=>{if(labRun!==run)return;run.input=true;keys4.forEach(b=>b.disabled=false);info.textContent='Повторите: 0 из '+run.seq.length},900+run.seq.length*650);
+  function press(i){
+    if(labRun!==run||!run.input)return;light(i);
+    if(run.seq[run.step]!==i)return finish(false);
+    info.textContent='Повторите: '+(++run.step)+' из '+run.seq.length;
+    if(run.step===run.seq.length)finish(true);
+  }
+  function finish(ok){
+    labRun=null;keys4.forEach(b=>b.disabled=true);stop.textContent='Закрыть';stop.onclick=()=>box.hidden=true;accrue();
+    if(!canCraft(r))info.textContent='Ресурсов уже не хватает или идёт бой. Ничего не потрачено.';
+    else if(ok){Object.keys(GENES).forEach(g=>dna[g]-=r[g]||0);army.s-=r.s;city.money-=r.m;army[k]++;set('army',JSON.stringify(army));info.textContent='🎉 Успех! Создан: '+UNITS[k].n;rain('🧬');tone(1040,.5)}
+    else{Object.keys(GENES).forEach(g=>{if(r[g])dna[g]--});info.textContent='💥 Мутация не удалась: потеряно по 1 образцу нужной ДНК. Солдаты и деньги целы.';tone(90,.5,'sawtooth')}
+    save();render();
+  }
+  render();
+}
 function renderLab(){
   dnaBtn.textContent='Открыть за '+DNA_COST+' 🔑';dnaBtn.disabled=opening||keys<DNA_COST;
   $('dna').textContent=Object.keys(GENES).map(k=>GENES[k].n+': '+dna[k]).join(' · ');
-  crafts.forEach(c=>{c.have.textContent='В армии: '+army[c.k];c.b.disabled=!canCraft(c.r)});
+  crafts.forEach(c=>{c.have.textContent='В армии: '+army[c.k];c.b.disabled=!!labRun||!canCraft(c.r)});
 }
+// ---------- мини-игра войны: защита базы ----------
+(()=>{
+  const TIME=25,LIVES=5,WAIT=60000;let run=null;
+  const field=$('defield'),info=$('definfo');
+  const start=btn('🛡️ Начать защиту базы',()=>{
+    if(run||(cds.defense||0)>Date.now())return;
+    const game=run={hits:0,lives:LIVES,end:Date.now()+TIME*1000};
+    cds.defense=Date.now()+TIME*1000+WAIT;field.replaceChildren(el('span','🏰','base'));field.hidden=false;field.scrollIntoView({block:'center'});
+    const status=()=>info.textContent='⏱️ '+Math.max(0,Math.ceil((game.end-Date.now())/1000))+' с · 💥 '+game.hits+' · ❤️ '+game.lives;
+    function spawn(){
+      if(run!==game)return;
+      const left=(game.end-Date.now())/1000;if(left<=0)return finish();
+      const enemy=btn(['🥷','🚜','👹','🛩️'][Math.floor(Math.random()*4)],null,field);enemy.className='enemy';enemy.setAttribute('aria-label','Враг');
+      enemy.style.top=Math.random()*180+'px';
+      const way=enemy.animate([{left:'calc(100% - 48px)'},{left:'34px'}],{duration:1800+left*60,fill:'forwards'});
+      way.onfinish=()=>{if(run!==game||!enemy.isConnected)return;enemy.remove();game.lives--;tone(90,.2,'sawtooth');status();if(game.lives<=0)finish()};
+      enemy.onpointerdown=enemy.onclick=()=>{if(run!==game||enemy.dataset.dead)return;enemy.dataset.dead=1;way.cancel();const x=el('span','💥','blast');x.style.cssText='left:'+enemy.offsetLeft+'px;top:'+enemy.style.top;enemy.replaceWith(x);setTimeout(()=>x.remove(),400);game.hits++;tone(200+game.hits*15,.08);status()};
+      status();setTimeout(spawn,500+left*18);
+    }
+    function finish(){
+      if(run!==game)return;run=null;
+      const won=game.lives>0,money=game.hits*(won?400:150),soldiers=won?Math.floor(game.hits/3):0,gene=won&&game.hits>=20;
+      accrue();city.money+=money;army.s+=soldiers;if(gene)dna.g++;if(won)count('games');cds.defense=Date.now()+WAIT;
+      set('army',JSON.stringify(army));field.replaceChildren(el('div',won?'🏆':'🏳️','trophy'));
+      info.textContent=(won?'База защищена! ':'База пала. ')+'Уничтожено: '+game.hits+'. Награда: '+money+' 💵'+(soldiers?', '+soldiers+' 🪖':'')+(gene?', 1 🟢 ДНК':'')+'.';
+      tone(won?950:120,.5);save();render();
+    }
+    spawn();render();
+  },$('defstart'));
+  const old=window.warRender;
+  window.warRender=()=>{old();const w=Math.ceil(((cds.defense||0)-Date.now())/1000);start.disabled=!!run||w>0;start.textContent=run?'Идёт оборона…':w>0?'Враг перегруппируется: '+w+' с':'🛡️ Начать защиту базы'};
+})();
 // ---------- таблица лидеров ----------
 (()=>{
   const TOP='city-sugurin-programming/v3/top/';
