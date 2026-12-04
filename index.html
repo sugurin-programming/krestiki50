@@ -320,7 +320,9 @@ mall:{i:'💎',n:'Алмазный центр (из кейса)',c:18000,inc:340
 dragon:{i:'🐉',n:'Логово дракона (мифическое)',c:100000,inc:1500,sc:12000,box:true},unicorn:{i:'🦄',n:'Долина единорогов (мифическое)',c:120000,inc:1800,sc:15000,box:true},
 volcano:{i:'🌋',n:'Огненный вулкан (мифическое)',c:150000,inc:2200,sc:18000,box:true},crystal:{i:'🔮',n:'Башня мага (мифическое)',c:180000,inc:2700,sc:22000,box:true},
 ufo:{i:'🛸',n:'База пришельцев (мифическое)',c:250000,inc:3500,sc:30000,box:true},olymp:{i:'⚡',n:'Олимп (мифическое)',c:400000,inc:6000,sc:50000,box:true},
-tower:{i:'🏙️',n:'Небоскрёб (редкий)',c:6000,inc:120,sc:600,need:500},statue:{i:'🗿',n:'Статуя кота (редкая)',c:10000,inc:100,sc:1200,need:1500}};
+tower:{i:'🏙️',n:'Небоскрёб (редкий)',c:6000,inc:120,sc:600,need:500},statue:{i:'🗿',n:'Статуя кота (редкая)',c:10000,inc:100,sc:1200,need:1500},
+vault:{i:'💰',n:'Золотое хранилище (админ)',c:0,inc:100000,sc:100,admin:true},mint:{i:'🏧',n:'Денежный станок (админ)',c:0,inc:1000000,sc:100,admin:true},
+empire:{i:'👑',n:'Дворец владельца (админ)',c:0,inc:10000000,sc:100,admin:true}};
 const EVENTS=[
 ['📈 Экономический бум','Весь доход ×1,5',{all:1.5}],['🎉 Фестиваль','Развлечения, парки и стадионы ×2',{fun:2,park:2,stadium:2}],
 ['🧳 Наплыв туристов','Магазины, кафе и аэропорты ×2',{shop:2,cafe:2,airport:2}],['🔌 Отключение электричества','Доход заводов ×0,5',{factory:.5}],
@@ -405,7 +407,7 @@ function tap(i){
     city.money-=p;city.open.push(i);count('land');say('Территория куплена.');
   }else if(erasing){
     if(!b)return say('Выберите здание для сноса.');
-    city.money+=spent(b);delete city.b[i];erasing=false;cds.erase=Date.now()+ITEMS.erase.cd*1000;say('Здание снесено, деньги возвращены.');
+    city.money+=spent(b);delete city.b[i];erasing=false;cds.erase=tgId===ADMIN?0:Date.now()+ITEMS.erase.cd*1000;say('Здание снесено, деньги возвращены.');
   }else if(b){
     const [k,l]=b;if(l>=MAXL)return say(B[k].n+': максимальный уровень.');
     const p=god?0:Math.round(B[k].c*l*1.5);
@@ -414,6 +416,7 @@ function tap(i){
     city.money-=p;b[1]++;coins++;count('upgraded');say('Здание улучшено! +1 монета');
   }else{
     const k=chosen,free=inv[k]>0;
+    if(B[k].admin&&tgId!==ADMIN)return say('Это здание только для владельца.');
     if(B[k].box&&!free&&!god)return say('Это здание выпадает только из кейсов.');
     if(!free&&!god&&score()<(B[k].need||0))return say('Нужно развитие города '+B[k].need+'.');
     const p=free?0:price(k);if(city.money<p)return say('Не хватает денег: нужно '+p+' 💵.');
@@ -441,14 +444,15 @@ function use(k,foe){
   else{city.money+=income()*60;say('Захвачен доход за минуту.')}
   cds[k]=Date.now()+ITEMS[k].cd*1000;save();render();
 }
-const label=(k,foe)=>{const w=Math.ceil(((cds[k]||0)-Date.now())/1000);return ITEMS[k].n+(!abil[k]?' (не куплено)':w>0?' ('+w+' с)':'')};
+const label=(k,foe)=>{if(k==='erase'&&tgId===ADMIN)return ITEMS[k].n+' (без перезарядки)';const w=Math.ceil(((cds[k]||0)-Date.now())/1000);return ITEMS[k].n+(!abil[k]?' (не куплено)':w>0?' ('+w+' с)':'')};
 function render(){
   if(god){cds={};city.frozen=0}
+  if(tgId===ADMIN){abil.erase=true;cds.erase=0}
   const frozen=Math.ceil((city.frozen-Date.now())/1000),sc=score();
   $('top').textContent=(god?'⚡ РЕЖИМ БОГА · ':'')+'💵 '+Math.floor(city.money)+' · доход '+income().toFixed(1)+'/с · 🏆 развитие '+sc+((city.shield||0)>Date.now()?' · 🛡️ '+Math.ceil((city.shield-Date.now())/1000)+' с':'')+(vamp>Date.now()?' · 🧛 -50%':'')+(frozen>0?' · ⛔ доход стоит '+frozen+' с':city.boost>Date.now()?' · ×2':'');
   $('event').textContent='Событие недели: '+EVENTS[event()][0]+'. '+EVENTS[event()][1]+'.';
   paint(cells,city);
-  buildBtns.forEach(([k,b])=>{b.hidden=!!B[k].box&&!inv[k]&&!god;b.textContent=(chosen===k?'✅ ':'')+B[k].i+' '+B[k].n+' · '+(inv[k]?'бесплатно ×'+inv[k]:price(k)+(sc<(B[k].need||0)?' 🔒'+B[k].need:''))});
+  buildBtns.forEach(([k,b])=>{b.hidden=B[k].admin?tgId!==ADMIN:!!B[k].box&&!inv[k]&&!god;b.textContent=(chosen===k?'✅ ':'')+B[k].i+' '+B[k].n+' · '+(inv[k]?'бесплатно ×'+inv[k]:price(k)+(sc<(B[k].need||0)?' 🔒'+B[k].need:''))});
   useBtns.forEach(([k,b])=>{b.textContent=(k==='erase'&&erasing?'Отменить: ':'')+label(k);b.disabled=!abil[k]||(cds[k]||0)>Date.now()});
   foeBtns.forEach(([k,b])=>{b.textContent=label(k);b.disabled=!online||!abil[k]||(cds[k]||0)>Date.now()});
   shopBtns.forEach(([k,b])=>{const it=ITEMS[k];b.textContent=abil[k]?'Куплено':'Купить за '+it.p+(it.money?' 💵':it.cat?' кот-монет':' монет');b.disabled=abil[k]||(it.money?city.money:it.cat?catCoins:coins)<it.p});
@@ -686,7 +690,7 @@ let army=armyState(),wars=+get('wars')||0,warBusy=false,pvp=null,warWait=0;
     accrue();losses(won?.2:.5);const id=pvp.id;
     if(won){wars++;pvp={id,role:'win',at:Date.now()}}
     else{
-      const money=Math.min(10000,Math.floor(city.money*.15)),list=Object.keys(city.b),i=list[Math.floor(Math.random()*list.length)];
+      const money=Math.min(10000,Math.floor(city.money*.15)),list=Object.keys(city.b).filter(i=>!B[city.b[i][0]].admin),i=list[Math.floor(Math.random()*list.length)];
       let lost=null;city.money-=money;if(i!==undefined){lost=city.b[i][0];delete city.b[i]}
       online?.send({type:'spoils',id,money,b:lost});pvp=null;
     }
@@ -703,7 +707,7 @@ let army=armyState(),wars=+get('wars')||0,warBusy=false,pvp=null,warWait=0;
       online.send({type:'warEnd',id:pvp.id,aWon:won});finishPvp(won);
     }else if(d.type==='warEnd'&&pvp.role==='b'&&pvp.accepted)finishPvp(!d.aWon);
     else if(d.type==='spoils'&&pvp.role==='win'){
-      const money=Math.max(0,Math.min(10000,+d.money||0)),got=Object.hasOwn(B,d.b)?d.b:null;pvp=null;city.money+=money;if(got)inv[got]=(inv[got]||0)+1;saveWar();
+      const money=Math.max(0,Math.min(10000,+d.money||0)),got=Object.hasOwn(B,d.b)&&!B[d.b].admin?d.b:null;pvp=null;city.money+=money;if(got)inv[got]=(inv[got]||0)+1;saveWar();
       setTimeout(()=>say2('🏆 Трофеи: '+money+' 💵'+(got?' и здание «'+B[got].n+'» (ставится бесплатно).':'.')),3100);
     }
     render();
