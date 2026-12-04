@@ -365,14 +365,14 @@ const plainNick=()=>$('nick').value.replace(/[\[\]👑]/g,'').trim().slice(0,16)
 const nick=()=>ava+' '+plainNick()+(title?' ['+title+']':'');
 const event=()=>(Math.floor((Date.now()/864e5+3)/7)+eventShift)%EVENTS.length;
 const mult=k=>{const m=EVENTS[event()][2];return (m.all||1)*(m[k]||1)};
-const score=()=>Object.values(city.b).reduce((a,[k,l])=>a+B[k].sc*l,0)+(city.open.length-9)*5;
+const score=()=>Object.values(city.b).reduce((a,[k,l])=>a+B[k].sc*l,0)+(city.open.length-9)*5+(+city.bonus||0);
 function income(){return Object.values(city.b).reduce((a,[k,l])=>a+B[k].inc*l*mult(k),0)/5*(god?100:1)}
 const price=k=>god?0:Math.round(B[k].c*(EVENTS[event()][3]?.(k)??1));
 const spent=([k,l])=>{let s=Math.round(B[k].c*.7);for(let i=1;i<l;i++)s+=Math.round(B[k].c*i*1.5);return s};
 const landPrice=()=>god?0:300*(city.open.length-8);
 const say=t=>$('msg').textContent=t;
 // время последнего изменения построек: по нему выбирается самое свежее сохранение
-const citySig=()=>JSON.stringify([city.b,city.open]);
+const citySig=()=>JSON.stringify([city.b,city.open,city.bonus]);
 const bootEdit=+get('editAt')||0;
 let lastSig=citySig();
 function save(){const sig=citySig();if(sig!==lastSig){lastSig=sig;set('editAt',Date.now());window.cloudSoon?.()}set('city',JSON.stringify(city));set('coins',coins);set('catCoins',catCoins);set('abil',JSON.stringify(abil));set('cds',JSON.stringify(cds));set('keys',keys);set('dna',JSON.stringify(dna));set('inv',JSON.stringify(inv));set('quests',JSON.stringify(quests))}
@@ -597,6 +597,19 @@ if(tgId===ADMIN)Object.entries(TROLLS).forEach(([k,n])=>btn(n,()=>{
   online.send({type:'troll',k,text:$('ttext').value.trim()});$('tres').textContent='Отправляем: '+n+'…';clearTimeout(ackTimer);
   ackTimer=setTimeout(()=>$('tres').textContent='❌ Нет ответа. Проверьте, что у соперника новая версия и игра открыта.',8000);
 },$('atroll')));
+if(tgId===ADMIN){
+  const row=el('p',null,'row'),input=el('input'),info=el('p',null,'card');
+  input.type='number';input.step='1';input.placeholder='Сколько развития';input.setAttribute('aria-label','Сколько развития добавить');input.id='ascore';
+  info.setAttribute('aria-live','polite');info.textContent='🏆 Введите любое число. С минусом развитие убавится.';
+  $('apow').before(info,row);row.appendChild(input);
+  btn('🏆 Добавить развитие',()=>{
+    const n=Math.trunc(Number(input.value));
+    if(!input.value.trim()||!Number.isSafeInteger(n)||!n){info.textContent='Введите целое число, например 5000.';return}
+    accrue();const base=score()-(+city.bonus||0);
+    // развитие не опускается ниже нуля
+    city.bonus=Math.max(-base,Math.min(1e15,(+city.bonus||0)+n));save();render();info.textContent='Готово! Развитие города: '+score();input.value='';
+  },row);
+}
 // ---------- задания и кейсы ----------
 const QUESTS=[['built','🏗️ Постройте 3 здания',3,1],['upgraded','⬆️ Улучшите здания 3 раза',3,1],['land','🗺️ Купите 1 территорию',1,1],['clicks','🐱 Нажмите на кота 50 раз',50,1],['spins','🎰 Крутаните казино 5 раз',5,1],['games','🕹️ Сыграйте в 3 мини-игры',3,1]];
 const CASES=[
