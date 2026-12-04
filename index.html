@@ -69,7 +69,7 @@ progress{height:14px;accent-color:#7a50e0}
 </style>
 <div id="garland" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <h1>❄️ Криминальный город</h1>
-<nav id="tabs" class="row"><button data-t="game">Город</button><button data-t="shop">Магазин</button><button data-t="online">Онлайн</button><button data-t="kot">Кот</button><button data-t="slots">Казино</button><button data-t="games">Игры</button><button data-t="war">Война</button><button data-t="top">Топ</button><button data-t="tasks">Задания</button><button data-t="cases">Кейсы</button><button data-t="profile">Профиль</button></nav>
+<nav id="tabs" class="row"><button data-t="game">Город</button><button data-t="shop">Магазин</button><button data-t="online">Онлайн</button><button data-t="kot">Кот</button><button data-t="slots">Казино</button><button data-t="games">Игры</button><button data-t="friends">Друзья</button><button data-t="war">Война</button><button data-t="top">Топ</button><button data-t="tasks">Задания</button><button data-t="cases">Кейсы</button><button data-t="profile">Профиль</button></nav>
 <section id="game" class="panel">
 <div class="card" id="top"></div>
 <div class="card" id="event"></div>
@@ -100,6 +100,12 @@ progress{height:14px;accent-color:#7a50e0}
 <h3>🪖 Армия</h3><p id="recruit" class="row"></p><h3>🗺️ Походы</h3><div id="raids"></div></section>
 <section id="top" class="panel" hidden><h2>🏅 Таблица лидеров</h2><p>Если участвуете, все игроки видят ваш ник, развитие города и число побед.</p>
 <p class="row"><button id="tjoin"></button></p><p id="tsort" class="row"></p><div id="toplist"></div></section>
+<section id="friends" class="panel" hidden><h2>👥 Друзья</h2>
+<p>Добавляйте друзей по коду. Включив эту вкладку, вы показываете ник, развитие, победы и статус тем, у кого есть ваш код.</p>
+<p class="row"><button id="fon"></button></p>
+<div id="fbody"><p class="card">Ваш код: <b id="mycode" style="user-select:all;font-size:1.3rem"></b></p><p class="row"><button id="fcopy">📋 Скопировать код</button></p>
+<p class="row"><input id="fcode" maxlength="12" placeholder="Код друга" aria-label="Код друга" autocapitalize="off"><button id="fadd">➕ Добавить</button></p><div id="flist"></div></div>
+<p id="fmsg" class="card" aria-live="polite">Включите друзей, чтобы видеть их статус.</p></section>
 <section id="tasks" class="panel" hidden><h2>📋 Задания</h2><p class="card">Ваши ключи: <b class="keys"></b> 🔑</p><div id="quests"></div><p>Выполненные задания можно проходить снова.</p></section>
 <section id="cases" class="panel" hidden><h2>📦 Кейсы</h2><p class="card">Ваши ключи: <b class="keys"></b> 🔑. Ключи даются только за задания.</p>
 <div id="drop" class="card" aria-hidden="true">📦</div><p id="dres" class="card" aria-live="polite">Выберите кейс.</p><div id="caselist"></div></section>
@@ -742,13 +748,76 @@ let army=armyState(),wars=+get('wars')||0,warBusy=false,pvp=null,warWait=0;
   document.querySelector('[data-t="top"]').addEventListener('click',()=>{connect();publish();draw()});
   setInterval(publish,60000);
 })();
+// ---------- друзья ----------
+(()=>{
+  const ROOT='city-sugurin-programming/v3/friend/';
+  const myId=()=>{let p=get('pid');if(!p){p=Math.random().toString(36).slice(2,12);set('pid',p)}return p};
+  const valid=c=>/^[a-z0-9]{4,12}$/.test(c);
+  const list=()=>{const f=load('friends',[]);return Array.isArray(f)?f.filter(valid):[]};
+  const on=()=>get('friendsOn')==='on';
+  const info=new Map(),subbed=new Set();let client,ready=false,removing='';
+  const say3=t=>$('fmsg').textContent=t;
+  const mid=()=>Math.random().toString(36).slice(2);
+  function publish(){
+    if(!client||!ready||!on())return;
+    client.publish(ROOT+myId(),JSON.stringify({mid:mid(),id:myId(),n:nick(),s:score(),w:wars,slot:window.mySlot||0,busy:!!online,at:Date.now()}),{qos:1,retain:true});
+  }
+  function watch(){if(ready)list().forEach(c=>{if(!subbed.has(c)){subbed.add(c);client.subscribe(ROOT+c,{qos:1})}})}
+  function connect(){
+    if(client||!window.multiBroker||!on())return;
+    client=window.multiBroker();
+    client.on('connect',()=>{ready=true;subbed.clear();watch();publish();draw()});
+    client.on('message',(t,body)=>{try{
+      const p=JSON.parse(body.toString()),id=t.slice(ROOT.length);if(!p||p.id!==id)return;
+      if(p.gone)info.delete(id);
+      else if(!info.has(id)||info.get(id).at<=p.at)info.set(id,{n:String(p.n).slice(0,40),s:Math.max(0,+p.s||0),w:Math.max(0,+p.w||0),slot:Number.isInteger(p.slot)&&p.slot>0&&p.slot<=20?p.slot:0,busy:!!p.busy,at:Math.min(Date.now(),+p.at||0)});
+      draw();
+    }catch(e){}});
+  }
+  const ago=t=>{const m=Math.floor((Date.now()-t)/60000);return m<60?m+' мин назад':m<1440?Math.floor(m/60)+' ч назад':Math.floor(m/1440)+' дн назад'};
+  function draw(){
+    $('fon').textContent=on()?'🚪 Выключить друзей':'✅ Включить друзей';
+    $('fbody').hidden=!on();$('mycode').textContent=myId();
+    if(!on())return;
+    const online_=c=>info.has(c)&&Date.now()-info.get(c).at<90000;
+    const f=list().sort((a,b)=>online_(b)-online_(a));
+    $('flist').replaceChildren(...f.map(c=>{
+      const p=info.get(c),live=online_(c),card=el('div',null,'card friend');
+      card.append(el('b',(live?'🟢 ':'⚪ ')+(p?p.n:'Игрок '+c)),el('p',p?'🏆 '+p.s+' · ⚔️ '+p.w+' · '+(live?(p.busy?'сейчас с соперником':p.slot?'ждёт на своём сервере':'в игре'):'был(а) '+ago(p.at)):'Пока не появлялся. Друг тоже должен включить «Друзей».'));
+      if(live&&p.slot&&!p.busy)btn('🎮 Зайти к другу',()=>{if(online||window.mySlot)return say3('Сначала выйдите со своего сервера на вкладке «Онлайн».');tab('online');window.joinSlot?.(p.slot)},card);
+      btn(removing===c?'Точно удалить?':'🗑️ Удалить',()=>{if(removing!==c){removing=c;return draw()}removing='';set('friends',JSON.stringify(list().filter(x=>x!==c)));save();draw()},card);
+      return card;
+    }));
+    if(!f.length)$('flist').textContent='Друзей пока нет. Отправьте другу свой код и добавьте его код.';
+  }
+  $('fon').onclick=()=>{
+    if(on()){client?.publish(ROOT+myId(),JSON.stringify({mid:mid(),id:myId(),gone:true}),{qos:1,retain:true});set('friendsOn','off');say3('Друзья выключены, ваш статус скрыт.')}
+    else{set('friendsOn','on');say3('Друзья включены.');connect();publish()}
+    save();draw();
+  };
+  $('fcopy').onclick=()=>{
+    const select=()=>{const r=document.createRange();r.selectNodeContents($('mycode'));getSelection().removeAllRanges();getSelection().addRange(r);say3('Код выделен, скопируйте его.')};
+    navigator.clipboard?navigator.clipboard.writeText(myId()).then(()=>say3('Код скопирован.'),select):select();
+  };
+  $('fadd').onclick=()=>{
+    const c=$('fcode').value.trim().toLowerCase();
+    if(!valid(c))return say3('Проверьте код: это латинские буквы и цифры.');
+    if(c===myId())return say3('Это ваш собственный код.');
+    if(list().includes(c))return say3('Этот друг уже в списке.');
+    if(list().length>=30)return say3('Можно добавить не больше 30 друзей.');
+    set('friends',JSON.stringify([...list(),c]));$('fcode').value='';say3('Друг добавлен.');save();watch();draw();
+  };
+  document.querySelector('[data-t="friends"]').addEventListener('click',()=>{connect();publish();draw()});
+  setInterval(()=>{if(document.hidden)return;connect();publish();if(!$('friends').hidden&&!removing)draw()},15000);
+  connect();draw();
+})();
 tab('game');accrue();save();render();
 setInterval(()=>{accrue();save();render()},1000);
 setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue();const [text,fn]=MINI[Math.floor(Math.random()*MINI.length)];fn();say('Событие: '+text);tone(520);save();render()},120000);
 (function cloud(){
   const store=tg?.initData&&tg.isVersionAtLeast?.('6.9')?tg.CloudStorage:null;
   if(!store){$('sync').textContent='Прогресс сохраняется на этом устройстве.';return}
-  const KEYS=['army','wars','keys','inv','quests','cat','city','coins','catCoins','abil','cds','nick','ava','profile'];
+  const KEYS=['pid','friends','friendsOn','army','wars','keys','inv','quests','cat','city','coins','catCoins','abil','cds','nick','ava','profile'];
   const pack=()=>JSON.stringify(Object.fromEntries(KEYS.map(k=>[k,get(k)]).filter(x=>x[1]!==null)));
   let busy=false;
   const push=()=>{if(busy)return;busy=true;const at=Date.now();store.setItem('city_save',JSON.stringify({at,data:pack()}),(err,ok)=>{busy=false;if(!err&&ok){set('citySavedAt',at);$('sync').textContent='Сохранено в облаке Telegram.'}else $('sync').textContent='Облако недоступно, сохранено на устройстве.'})};
@@ -764,7 +833,7 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
 // ---------- онлайн ----------
 (()=>{
   const PREFIX='krestiki-city8-slot-',SLOTS=20;
-  let peer,conn,scout,scanTimer,timer,retry,servers=[],sname='',role,foe=null,lastHit=0,lastGift=0;
+  let hostSlot=0,peer,conn,scout,scanTimer,timer,retry,servers=[],sname='',role,foe=null,lastHit=0,lastGift=0;
   const net=t=>$('net').textContent=t;
   const other=Array.from({length:SIZE},()=>{const b=btn('',null,$('other'));b.disabled=true;return b});
   const mine=()=>({type:'city',name:nick(),city:{open:city.open,b:city.b},score:score(),money:Math.floor(city.money)});
@@ -801,7 +870,7 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
   const unlink=()=>{warReset();conn=online=foe=null;vamp=myVamp=blood=0;render()};
   function stopScan(){clearTimeout(scanTimer);const p=scout;scout=null;p?.destroy();$('refresh').disabled=$('quick').disabled=false}
   function reset(message){
-    clearTimeout(timer);clearTimeout(retry);const p=peer;peer=null;unlink();p?.destroy();
+    clearTimeout(timer);clearTimeout(retry);const p=peer;peer=null;window.mySlot=hostSlot=0;unlink();p?.destroy();
     $('lobby').hidden=false;$('room').hidden=true;$('close').hidden=true;$('create').disabled=false;net(message||'');
   }
   function ready(){if(window.Peer)return true;net('Не загрузился модуль связи. Проверьте интернет и перезапустите игру.');return false}
@@ -820,7 +889,7 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
     if(!shown.length){$('list').textContent=servers.length?'Ничего не найдено.':'Открытых серверов нет. Создайте свой.';return}
     $('list').replaceChildren(...shown.map(v=>{const card=el('div',null,'card');card.append(el('b',(v.full?'🔴 ':'🟢 ')+v.name),el('p',v.host+' · 🏆 '+v.score+' · '+(v.full?'2/2':'1/2')));const b=btn(v.full?'Занят':'Войти',()=>join(v.n),card);b.disabled=v.full;return card}));
   }
-  function waiting(){unlink();$('lobby').hidden=true;$('room').hidden=true;$('close').hidden=false;$('close').textContent='Закрыть сервер';net('Сервер «'+sname+'» открыт. Ждём соперника, не закрывайте игру.')}
+  function waiting(){window.mySlot=hostSlot;unlink();$('lobby').hidden=true;$('room').hidden=true;$('close').hidden=false;$('close').textContent='Закрыть сервер';net('Сервер «'+sname+'» открыт. Ждём соперника, не закрывайте игру.')}
   function accept(c){
     c.on('data',d=>{
       if(d?.type==='info')c.send({type:'info',name:sname,host:nick(),score:score(),full:!!conn});
@@ -832,7 +901,7 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
   function host(n){
     if(n>SLOTS)return reset('Все '+SLOTS+' мест заняты. Попробуйте позже.');
     const p=peer=new Peer(PREFIX+n);let opened=false;
-    p.on('open',()=>{if(p!==peer)return;opened=true;if(!conn)waiting()});
+    p.on('open',()=>{if(p!==peer)return;opened=true;hostSlot=n;window.mySlot=n;if(!conn)waiting()});
     p.on('connection',c=>{if(p===peer)accept(c)});
     p.on('disconnected',()=>{if(p===peer&&!conn)net('Связь прервалась, восстанавливаем…')});
     p.on('error',e=>{if(p!==peer)return;if(e.type==='unavailable-id'&&!opened){peer=null;p.destroy();host(n+1)}else if(!opened)reset('Ошибка связи ('+e.type+').')});
@@ -850,6 +919,7 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
       c.on('close',()=>{if(c===conn)again()});
     });
   }
+  window.joinSlot=n=>{if(!peer)join(n)};
   $('create').onclick=create;
   $('quick').onclick=()=>scan(false,()=>{const free=servers.filter(v=>!v.full);free.length?join(free[0].n):create()});
   $('refresh').onclick=()=>scan();$('find').oninput=draw;
