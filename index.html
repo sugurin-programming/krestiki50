@@ -59,8 +59,8 @@ progress{height:14px;accent-color:#7a50e0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <style>
-#city,#other{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;max-width:420px;margin:12px auto;padding:8px;background:var(--cell);border-radius:24px;box-shadow:var(--shadow);box-sizing:border-box}
-#city .cell,#other .cell{font-size:clamp(.9rem,5vw,1.5rem);border-radius:9px;padding:0;border-width:1px;position:relative;min-width:0;color:var(--fg)}
+#city,#other{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;max-width:480px;margin:12px auto;padding:8px;background:var(--cell);border-radius:24px;box-shadow:var(--shadow);box-sizing:border-box}
+#city .cell,#other .cell{aspect-ratio:1;font-size:clamp(.85rem,4.5vw,1.5rem);border-radius:7px;padding:0;border-width:1px;position:relative;min-width:0;color:var(--fg)}
 .cell small{position:absolute;right:2px;bottom:0;font-size:.55rem}
 .panel{max-width:420px;margin:0 auto}
 .card{background:var(--cell);border-radius:20px;padding:12px 14px;margin:10px auto;max-width:380px;box-shadow:var(--shadow)}
@@ -97,7 +97,7 @@ progress{height:14px;accent-color:#7a50e0}
 <section id="war" class="panel" hidden><h2>⚔️ Война за город</h2><p class="card" id="wstat"></p><p class="card" id="wmsg" aria-live="polite">Наймите армию и нападайте.</p>
 <div id="field" class="card" hidden></div>
 <h3>👥 Война с игроком</h3><p id="wfoe"></p><p>Бой начинается только с согласия соперника. Проигравший отдаёт 15% денег (до 10 000) и одно случайное здание.</p><p id="pvp" class="row"></p>
-<h3>🪖 Армия</h3><p id="recruit" class="row"></p><h3>🗺️ Походы</h3><div id="raids"></div></section>
+<h3>🪖 Армия</h3><p id="recruit" class="row"></p><h3>🧪 Лаборатория суперсолдат</h3><p id="dna" class="card"></p><p>ДНК выпадает из ДНК-кейса на вкладке «Кейсы».</p><div id="craft"></div><h3>🗺️ Походы</h3><div id="raids"></div></section>
 <section id="top" class="panel" hidden><h2>🏅 Таблица лидеров</h2><p>Если участвуете, все игроки видят ваш ник, развитие города и число побед.</p>
 <p class="row"><button id="tjoin"></button></p><p id="tsort" class="row"></p><div id="toplist"></div></section>
 <section id="friends" class="panel" hidden><h2>👥 Друзья</h2>
@@ -192,6 +192,8 @@ button:not(.cell):not(#cat):not(:disabled):hover{filter:brightness(1.12)}
 .rank{display:flex;gap:10px;align-items:center;animation:appear .4s ease-out backwards}.rank span{flex:1;min-width:0;overflow-wrap:anywhere}
 .rank.me{border:3px solid #f2b21d}
 </style>
+
+<style>#city .cell,#other .cell{margin:0;min-height:0;overflow:hidden}#city,#other{padding:6px}.cell[data-rank=blue]{box-shadow:inset 0 0 0 2px #39f}.cell[data-rank=gold]{box-shadow:inset 0 0 0 2px #fb0}.cell[data-rank=max]{box-shadow:inset 0 0 0 2px #f3c,0 0 6px #f3c}</style>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 // Связь через MQTT-посредника: все сообщения идут через сервер, прямое соединение не нужно
@@ -331,13 +333,14 @@ const MINI=[
 ['🪙 Прохожий подарил монету.',()=>coins++],['🐱 В город пришёл кот: +3 кот-монеты.',()=>catCoins+=3],
 ['🚚 Крупный заказ: доход за 30 секунд.',()=>city.money+=income()*30],['🔥 Небольшой пожар: ремонт 3% денег.',()=>city.money*=.97],
 ['⚡ Прилив энергии: доход ×2 на 30 секунд.',()=>city.boost=Math.max(city.boost,Date.now()+30000)],['🦹 Ограбление! Минус 4% денег (полиция защищает).',()=>{if(!Object.values(city.b).some(b=>b[0]==='police'))city.money*=.96}]];
-const SIZE=64,START=[27,28,29,35,36,37,43,44,45];
+const SIZE=100,MAXL=15,START=[44,45,46,54,55,56,64,65,66];
 let city;
-// перенос старой карты 6x6 в центр новой 8x8
+// перенос старых карт (6x6 и 8x8) в центр новой 10x10
 function grow(c){
-  if(c.v===2)return c;
-  const m=i=>(Math.floor(i/6)+1)*8+i%6+1;
-  return {...c,v:2,open:c.open.map(Number).map(m),b:Object.fromEntries(Object.entries(c.b).map(([i,v])=>[m(+i),v]))};
+  if(c.v===3)return c;
+  const move=(c,w,n)=>{const m=i=>(Math.floor(i/w)+1)*n+i%w+1;return {...c,open:c.open.map(Number).map(m),b:Object.fromEntries(Object.entries(c.b).map(([i,v])=>[m(+i),v]))}};
+  if(c.v!==2)c=move(c,6,8);
+  return {...move(c,8,10),v:3};
 }
 const ITEMS={double:{n:'Двойной доход',p:10,cd:180,t:'Доход ×2 на 60 секунд.'},erase:{n:'Ластик',p:5,cd:60,t:'Сносит ваше здание и возвращает 70% его цены и все деньги за улучшения.'},
 steal:{n:'Захват',p:30,cd:240,t:'Онлайн забирает 10% денег соперника (до 500). Без соперника даёт доход за минуту.'},
@@ -347,10 +350,11 @@ vampire:{n:'🧛 Вампир',p:15000,cd:300,t:'Только онлайн: 60 �
 shield:{n:'🛡️ Кошачий щит',p:40,cd:300,t:'На 2 минуты защищает от захвата, зомби и царапок соперника.',cat:true}};
 const oldBank=load('bank',null);
 
-city=grow(load('city',null)||{v:2,money:500,open:[...START],b:{},last:Date.now(),boost:0,frozen:0});
+city=grow(load('city',null)||{v:3,money:500,open:[...START],b:{},last:Date.now(),boost:0,frozen:0});
 let coins=+(get('coins')??((oldBank?.X?.coins||0)+(oldBank?.O?.coins||0))),catCoins=+get('catCoins')||0;
 let abil=load('abil',null)||Object.fromEntries(Object.keys(ITEMS).map(k=>[k,!!(oldBank?.X?.[k]||oldBank?.O?.[k])]));
-let keys=+get('keys')||0,inv=load('inv',{})||{},quests={n:{},day:'',...load('quests',{})};
+const dnaState=()=>({g:0,b:0,p:0,...load('dna',{})});
+let dna=dnaState(),keys=+get('keys')||0,inv=load('inv',{})||{},quests={n:{},day:'',...load('quests',{})};
 let god=false,vamp=0,myVamp=0,blood=0,cds=load('cds',{}),chosen='house',erasing=false,eventShift=0,online=null;
 let ava=load('profile',{}).ava||get('ava')||'🐱';
 const ADMIN='6027699087',tgId=String(tg?.initDataUnsafe?.user?.id||''),title=tgId===ADMIN?'👑 Владелец':'';
@@ -365,7 +369,7 @@ const price=k=>god?0:Math.round(B[k].c*(EVENTS[event()][3]?.(k)??1));
 const spent=([k,l])=>{let s=Math.round(B[k].c*.7);for(let i=1;i<l;i++)s+=Math.round(B[k].c*i*1.5);return s};
 const landPrice=()=>god?0:300*(city.open.length-8);
 const say=t=>$('msg').textContent=t;
-function save(){set('city',JSON.stringify(city));set('coins',coins);set('catCoins',catCoins);set('abil',JSON.stringify(abil));set('cds',JSON.stringify(cds));set('keys',keys);set('inv',JSON.stringify(inv));set('quests',JSON.stringify(quests))}
+function save(){set('city',JSON.stringify(city));set('coins',coins);set('catCoins',catCoins);set('abil',JSON.stringify(abil));set('cds',JSON.stringify(cds));set('keys',keys);set('dna',JSON.stringify(dna));set('inv',JSON.stringify(inv));set('quests',JSON.stringify(quests))}
 function accrue(){
   const now=Date.now(),from=Math.max(city.last,now-8*36e5),dt=Math.max(0,(now-from)/1000);
   const active=Math.max(0,(now-Math.max(from,city.frozen))/1000);
@@ -389,7 +393,7 @@ const cells=Array.from({length:SIZE},(_,i)=>btn('',()=>tap(i),$('city')));
 function paint(list,c){
   list.forEach((n,i)=>{
     const b=c.b[i],open=c.open.includes(i);n.className='cell';
-    n.textContent=b?B[b[0]].i:open?'':'🔒';n.style.opacity=open?1:.45;
+    n.textContent=b?B[b[0]].i:open?'':'🔒';n.dataset.rank=b?b[1]>=MAXL?'max':b[1]>=10?'gold':b[1]>=6?'blue':'':'';n.style.opacity=open?1:.45;
     if(b)n.appendChild(el('small',b[1]));
     n.setAttribute('aria-label','Клетка '+(i+1)+(b?': '+B[b[0]].n+', уровень '+b[1]:open?': свободна':': закрыта'));
   });
@@ -403,9 +407,9 @@ function tap(i){
     if(!b)return say('Выберите здание для сноса.');
     city.money+=spent(b);delete city.b[i];erasing=false;cds.erase=Date.now()+ITEMS.erase.cd*1000;say('Здание снесено, деньги возвращены.');
   }else if(b){
-    const [k,l]=b;if(l>=5)return say(B[k].n+': максимальный уровень.');
+    const [k,l]=b;if(l>=MAXL)return say(B[k].n+': максимальный уровень.');
     const p=god?0:Math.round(B[k].c*l*1.5);
-    if(upgradeAt!==i){upgradeAt=i;return say(B[k].n+', уровень '+l+'. Нажмите ещё раз, чтобы улучшить за '+p+' 💵.')}
+    if(upgradeAt!==i){upgradeAt=i;return say(B[k].n+', уровень '+l+' из '+MAXL+'. Нажмите ещё раз, чтобы улучшить за '+p+' 💵.')}
     if(city.money<p)return say('Не хватает денег: нужно '+p+' 💵.');
     city.money-=p;b[1]++;coins++;count('upgraded');say('Здание улучшено! +1 монета');
   }else{
@@ -450,7 +454,7 @@ function render(){
   shopBtns.forEach(([k,b])=>{const it=ITEMS[k];b.textContent=abil[k]?'Куплено':'Купить за '+it.p+(it.money?' 💵':it.cat?' кот-монет':' монет');b.disabled=abil[k]||(it.money?city.money:it.cat?catCoins:coins)<it.p});
   document.querySelectorAll('.coins').forEach(n=>n.textContent=coins);$('ck').textContent=catCoins;
   $('ava').textContent=ava;$('title').textContent=title;$('tgid').textContent=tgId?'Ваш Telegram ID: '+tgId:'';
-  slots();catRender();renderCases();window.warRender?.();
+  slots();catRender();renderCases();renderLab();window.warRender?.();
   $('tstate').textContent=online?'🟢 Соперник подключён':'🔴 Соперника нет: сначала подключитесь на вкладке «Онлайн»';
   $('pinfo').textContent='Уровень мэра '+(Math.floor(sc/200)+1)+' · развитие '+sc+' · зданий '+Object.keys(city.b).length+' · территорий '+city.open.length+'/'+SIZE;
 }
@@ -500,8 +504,8 @@ if(tgId===ADMIN){
     save();render();
   },$('apow'));
   gb.style.width='100%';
-  [['🔑 +100 ключей',()=>keys+=100],['💵 +10000',()=>city.money+=10000],['🪙 +100 монет',()=>coins+=100],['🐱 +100 кот-монет',()=>catCoins+=100],['🎁 Все способности',()=>Object.keys(ITEMS).forEach(k=>abil[k]=true)],
-  ['⏱️ Сбросить перезарядку',()=>{cds={};city.frozen=0}],['🗺️ Открыть всю карту',()=>city.open=[...Array(SIZE).keys()]],['⬆️ Все здания до 5',()=>Object.values(city.b).forEach(b=>b[1]=5)],['🎲 Сменить событие у себя',()=>eventShift++]]
+  [['🔑 +100 ключей',()=>keys+=100],['🧬 +20 каждой ДНК',()=>Object.keys(dna).forEach(k=>dna[k]+=20)],['🟢 +10 ДНК силы',()=>dna.g+=10],['🔵 +10 ДНК брони',()=>dna.b+=10],['🟣 +10 ДНК мутанта',()=>dna.p+=10],['💵 +10000',()=>city.money+=10000],['🪙 +100 монет',()=>coins+=100],['🐱 +100 кот-монет',()=>catCoins+=100],['🎁 Все способности',()=>Object.keys(ITEMS).forEach(k=>abil[k]=true)],
+  ['⏱️ Сбросить перезарядку',()=>{cds={};city.frozen=0}],['🗺️ Открыть всю карту',()=>city.open=[...Array(SIZE).keys()]],['⬆️ Все здания до 15',()=>Object.values(city.b).forEach(b=>b[1]=MAXL)],['🎲 Сменить событие у себя',()=>eventShift++]]
   .forEach(([n,f])=>btn(n,()=>{accrue();f();save();render()},$('apow')));
 }
 let bet=50,spinning=false;
@@ -602,9 +606,9 @@ const questRows=QUESTS.map(([k,name,goal,reward])=>{
   $('quests').appendChild(card);return {k,goal,reward,info,bar,b};
 });
 let opening=false;
-function spinCase(won,pick){
+function spinCase(won,pick,icon=k=>B[k].i){
   const strip=el('div',null,'tape'),WIN=34;
-  for(let k=0;k<WIN+6;k++){const key=k===WIN?won:pick(),item=el('div',B[key].i,'item-box'+(k===WIN?' winner':''));strip.appendChild(item)}
+  for(let k=0;k<WIN+6;k++){const key=k===WIN?won:pick(),item=el('div',icon(key),'item-box'+(k===WIN?' winner':''));strip.appendChild(item)}
   $('drop').replaceChildren(strip,el('div',null,'marker'));
   // центр выигрышной карточки встаёт под стрелку
   const end='translateX(-'+(WIN*80+40)+'px)';strip.style.transform=end;
@@ -636,15 +640,16 @@ function renderCases(){
 }
 // ---------- война за город ----------
 let warData=()=>{},warReset=()=>{};
-const UNITS={s:{n:'🪖 Солдат',c:100,p:1},t:{n:'🚜 Танк',c:1000,p:12},j:{n:'✈️ Истребитель',c:5000,p:70}};
-const armyState=()=>({s:0,t:0,j:0,...load('army',{})});
+const UNITS={s:{n:'🪖 Солдат',c:100,p:1},t:{n:'🚜 Танк',c:1000,p:12},j:{n:'✈️ Истребитель',c:5000,p:70},
+su:{n:'🦸 Суперсолдат',p:150,craft:true},cy:{n:'🤖 Киберсолдат',p:700,craft:true},ti:{n:'🧬 Титан',p:3000,craft:true}};
+const armyState=()=>({s:0,t:0,j:0,su:0,cy:0,ti:0,...load('army',{})});
 let army=armyState(),wars=+get('wars')||0,warBusy=false,pvp=null,warWait=0;
 (()=>{
   const saveWar=()=>{set('army',JSON.stringify(army));set('wars',wars);save();render()};
   const power=()=>Object.entries(UNITS).reduce((a,[k,u])=>a+u.p*army[k],0);
   const guard=()=>Object.values(city.b).reduce((a,[k,l])=>a+(k==='police'?l*5:0),0);
   const say2=t=>$('wmsg').textContent=t;
-  const losses=part=>{for(const k in army)army[k]-=Math.ceil(army[k]*part)};
+  const losses=part=>{for(const k in army)army[k]-=UNITS[k]?.craft?Math.floor(army[k]*part+Math.random()):Math.ceil(army[k]*part)};
   const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches;
   function battle(won,done){
     warBusy=true;const f=$('field');f.replaceChildren();f.hidden=false;f.scrollIntoView({block:'nearest'});say2('⚔️ Идёт бой…');
@@ -669,7 +674,7 @@ let army=armyState(),wars=+get('wars')||0,warBusy=false,pvp=null,warWait=0;
     },card);
     $('raids').appendChild(card);return b;
   });
-  const shop=Object.entries(UNITS).map(([k,u])=>[k,u,[1,10].map(n=>[n,btn('',()=>{accrue();if(city.money<u.c*n||pvp)return;city.money-=u.c*n;army[k]+=n;tone(500,.08);saveWar()},$('recruit'))])]);
+  const shop=Object.entries(UNITS).filter(([,u])=>!u.craft).map(([k,u])=>[k,u,[1,10].map(n=>[n,btn('',()=>{accrue();if(city.money<u.c*n||pvp)return;city.money-=u.c*n;army[k]+=n;tone(500,.08);saveWar()},$('recruit'))])]);
   // война между игроками: только с согласия соперника
   const ask=btn('⚔️ Объявить войну сопернику',()=>{
     if(!online||pvp||warBusy||!power())return;
@@ -714,6 +719,39 @@ let army=armyState(),wars=+get('wars')||0,warBusy=false,pvp=null,warWait=0;
     $('wfoe').textContent=online?'🟢 Соперник подключён':'🔴 Подключитесь к сопернику на вкладке «Онлайн»';
   };
 })();
+// ---------- лаборатория: ДНК и суперсолдаты ----------
+const GENES={g:{n:'🟢 ДНК силы',i:'🟢',w:70},b:{n:'🔵 ДНК брони',i:'🔵',w:24},p:{n:'🟣 ДНК мутанта',i:'🟣',w:6}};
+const RECIPES={su:{g:5,s:10,m:5000},cy:{g:5,b:3,s:20,m:25000},ti:{b:5,p:2,s:50,m:100000}};
+const DNA_COST=5,DNA_COUNT=3;
+const pickGene=()=>{let x=Math.random()*100;return Object.keys(GENES).find(k=>(x-=GENES[k].w)<0)||'g'};
+const dnaCard=el('div',null,'card');
+dnaCard.append(el('b','🧬 ДНК-кейс'),el('p',DNA_COUNT+' образца ДНК. Шансы: '+Object.values(GENES).map(g=>g.n+' '+g.w+'%').join(', ')+'. Нужны для суперсолдат на вкладке «Война».'));
+const dnaBtn=btn('',()=>{
+  if(opening||keys<DNA_COST)return;
+  const got=Array.from({length:DNA_COUNT},pickGene);
+  keys-=DNA_COST;got.forEach(k=>dna[k]++);opening=true;save();
+  spinCase(got[0],pickGene,k=>GENES[k].i);
+  setTimeout(()=>{opening=false;$('drop').querySelector('.winner')?.classList.add('shown');$('dres').textContent='Получено: '+got.map(k=>GENES[k].n).join(', ');tone(960,.4);render()},4200);
+  $('dres').textContent='Открываем ДНК-кейс…';render();
+},dnaCard);
+$('caselist').prepend(dnaCard);
+const canCraft=r=>!pvp&&!warBusy&&army.s>=r.s&&city.money>=r.m&&Object.keys(GENES).every(k=>dna[k]>=(r[k]||0));
+const crafts=Object.entries(RECIPES).map(([k,r])=>{
+  const card=el('div',null,'card'),have=el('p');
+  card.append(el('b',UNITS[k].n+' · сила '+UNITS[k].p),el('p','Нужно: '+Object.keys(GENES).filter(g=>r[g]).map(g=>r[g]+' '+GENES[g].n).join(', ')+', '+r.s+' 🪖 солдат, '+r.m+' 💵'),have);
+  const b=btn('🧪 Создать',()=>{
+    accrue();if(!canCraft(r))return;
+    Object.keys(GENES).forEach(g=>dna[g]-=r[g]||0);army.s-=r.s;city.money-=r.m;army[k]++;
+    set('army',JSON.stringify(army));$('wmsg').textContent='Создан: '+UNITS[k].n+'!';tone(520,.2);setTimeout(()=>tone(1040,.4),180);save();render();
+    if(!still())card.animate([{transform:'scale(1)'},{transform:'scale(1.06)',boxShadow:'0 0 30px #3f8'},{transform:'scale(1)'}],700);
+  },card);
+  $('craft').appendChild(card);return {k,r,have,b};
+});
+function renderLab(){
+  dnaBtn.textContent='Открыть за '+DNA_COST+' 🔑';dnaBtn.disabled=opening||keys<DNA_COST;
+  $('dna').textContent=Object.keys(GENES).map(k=>GENES[k].n+': '+dna[k]).join(' · ');
+  crafts.forEach(c=>{c.have.textContent='В армии: '+army[c.k];c.b.disabled=!canCraft(c.r)});
+}
 // ---------- таблица лидеров ----------
 (()=>{
   const TOP='city-sugurin-programming/v3/top/';
@@ -817,18 +855,33 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
 (function cloud(){
   const store=tg?.initData&&tg.isVersionAtLeast?.('6.9')?tg.CloudStorage:null;
   if(!store){$('sync').textContent='Прогресс сохраняется на этом устройстве.';return}
-  const KEYS=['pid','friends','friendsOn','army','wars','keys','inv','quests','cat','city','coins','catCoins','abil','cds','nick','ava','profile'];
+  const KEYS=['dna','pid','friends','friendsOn','army','wars','keys','inv','quests','cat','city','coins','catCoins','abil','cds','nick','ava','profile'];
   const pack=()=>JSON.stringify(Object.fromEntries(KEYS.map(k=>[k,get(k)]).filter(x=>x[1]!==null)));
+  // в одной ячейке облака помещается 4096 символов, поэтому большое сохранение делится на части
   let busy=false;
-  const push=()=>{if(busy)return;busy=true;const at=Date.now();store.setItem('city_save',JSON.stringify({at,data:pack()}),(err,ok)=>{busy=false;if(!err&&ok){set('citySavedAt',at);$('sync').textContent='Сохранено в облаке Telegram.'}else $('sync').textContent='Облако недоступно, сохранено на устройстве.'})};
-  store.getItem('city_save',(err,v)=>{
-    if(err){$('sync').textContent='Облако недоступно.';return}
-    try{const c=v&&JSON.parse(v);
-      if(c&&c.at>(+get('citySavedAt')||0)){const d=JSON.parse(c.data);set('citySavedAt',c.at);
-        if(+get('citySavedAt')===c.at){window.onbeforeunload=null;KEYS.forEach(k=>{if(typeof d[k]==='string')set(k,d[k])});city=grow(load('city',city));coins=+get('coins')||0;catCoins=+get('catCoins')||0;abil=load('abil',abil);cds=load('cds',{});ava=get('ava')||ava;cat=catState();army=armyState();wars=+get('wars')||0;keys=+get('keys')||0;inv=load('inv',{})||{};quests={n:{},day:'',...load('quests',{})};$('nick').value=get('nick')||$('nick').value;render()}}
-    }catch(e){}
+  const put=(k,v)=>new Promise((ok,no)=>store.setItem(k,v,(e,r)=>!e&&r?ok():no()));
+  const read=k=>new Promise((ok,no)=>store.getItem(k,(e,v)=>e?no(e):ok(v)));
+  async function push(){
+    if(busy)return;busy=true;const at=Date.now();
+    try{
+      const parts=pack().match(/[\s\S]{1,4000}/g);
+      for(let i=0;i<parts.length;i++)await put('city_save_'+i,at+'|'+parts[i]);
+      await put('city_save',JSON.stringify({at,n:parts.length}));
+      set('citySavedAt',at);$('sync').textContent='Сохранено в облаке Telegram.';
+    }catch(e){$('sync').textContent='Облако недоступно, сохранено на устройстве.'}
+    busy=false;
+  }
+  (async()=>{
+    try{
+      const v=await read('city_save'),c=v&&JSON.parse(v);
+      if(c&&c.at>(+get('citySavedAt')||0)){
+        let text=c.data;
+        if(!text){text='';for(let i=0;i<c.n;i++){const part=await read('city_save_'+i);if(!part?.startsWith(c.at+'|'))throw 0;text+=part.slice(part.indexOf('|')+1)}}
+        const d=JSON.parse(text);set('citySavedAt',c.at);window.onbeforeunload=null;KEYS.forEach(k=>{if(typeof d[k]==='string')set(k,d[k])});city=grow(load('city',city));coins=+get('coins')||0;catCoins=+get('catCoins')||0;abil=load('abil',abil);cds=load('cds',{});ava=get('ava')||ava;cat=catState();dna=dnaState();army=armyState();wars=+get('wars')||0;keys=+get('keys')||0;inv=load('inv',{})||{};quests={n:{},day:'',...load('quests',{})};$('nick').value=get('nick')||$('nick').value;render()
+      }
+    }catch(e){$('sync').textContent='Не удалось прочитать облако.'}
     push();setInterval(push,10000);
-  });
+  })();
 })();
 // ---------- онлайн ----------
 (()=>{
@@ -836,11 +889,11 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
   let hostSlot=0,peer,conn,scout,scanTimer,timer,retry,servers=[],sname='',role,foe=null,lastHit=0,lastGift=0;
   const net=t=>$('net').textContent=t;
   const other=Array.from({length:SIZE},()=>{const b=btn('',null,$('other'));b.disabled=true;return b});
-  const mine=()=>({type:'city',name:nick(),city:{open:city.open,b:city.b},score:score(),money:Math.floor(city.money)});
+  const mine=()=>({type:'city',name:nick(),city:{v:3,open:city.open,b:city.b},score:score(),money:Math.floor(city.money)});
   function clean(c){
     const open=Array.isArray(c?.open)?c.open.filter(Number.isInteger):[],b={};
-    Object.entries(c?.b||{}).forEach(([i,v])=>{if(Object.hasOwn(B,v?.[0]))b[i]=[v[0],Math.min(5,+v[1]||1)]});
-    return {open,b};
+    Object.entries(c?.b||{}).forEach(([i,v])=>{if(Object.hasOwn(B,v?.[0]))b[i]=[v[0],Math.min(MAXL,+v[1]||1)]});
+    return c?.v===3?{v:3,open,b}:grow({v:2,open,b});
   }
   function showRoom(){
     $('lobby').hidden=true;$('room').hidden=false;$('close').hidden=false;$('close').textContent='Выйти';
