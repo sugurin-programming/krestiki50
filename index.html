@@ -67,8 +67,9 @@ progress{height:14px;accent-color:#7a50e0}
 .overlay{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:24px;color:#fff;font-size:2rem;font-weight:700;text-align:center;pointer-events:none}
 #build{display:grid;grid-template-columns:1fr 1fr;gap:8px}#build button{border-radius:16px!important;padding:10px 6px!important;font-size:.85rem!important}
 </style>
-<h1>Криминальный город</h1>
-<nav id="tabs" class="row"><button data-t="game">Город</button><button data-t="shop">Магазин</button><button data-t="online">Онлайн</button><button data-t="kot">Кот</button><button data-t="slots">Казино</button><button data-t="profile">Профиль</button></nav>
+<div id="garland" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<h1>❄️ Криминальный город</h1>
+<nav id="tabs" class="row"><button data-t="game">Город</button><button data-t="shop">Магазин</button><button data-t="online">Онлайн</button><button data-t="kot">Кот</button><button data-t="slots">Казино</button><button data-t="tasks">Задания</button><button data-t="cases">Кейсы</button><button data-t="profile">Профиль</button></nav>
 <section id="game" class="panel">
 <div class="card" id="top"></div>
 <div class="card" id="event"></div>
@@ -90,6 +91,9 @@ progress{height:14px;accent-color:#7a50e0}
 <p id="bets" class="row"></p><p class="row"><button id="spin">Крутить</button></p>
 <p id="sres" class="card" aria-live="polite">Выберите ставку и крутите.</p>
 <p>Два одинаковых: ставка ×1,5. Три одинаковых: ×8. Три 💎: ×15. Три 🐱: ×25.</p></section>
+<section id="tasks" class="panel" hidden><h2>📋 Задания</h2><p class="card">Ваши ключи: <b class="keys"></b> 🔑</p><div id="quests"></div><p>Выполненные задания можно проходить снова.</p></section>
+<section id="cases" class="panel" hidden><h2>📦 Кейсы</h2><p class="card">Ваши ключи: <b class="keys"></b> 🔑. Ключи даются только за задания.</p>
+<div id="drop" class="card" aria-hidden="true">📦</div><p id="dres" class="card" aria-live="polite">Выберите кейс.</p><div id="caselist"></div></section>
 <section id="profile" class="panel" hidden><h2>Профиль</h2><div id="ava" style="font-size:4rem"></div>
 <p class="row"><input id="nick" maxlength="16" placeholder="Ваш ник" aria-label="Ваш ник"></p><div id="avas" class="row"></div>
 <p id="pinfo" class="card"></p><p id="title" style="font-size:1.3rem;font-weight:700"></p><p id="tgid"></p><p id="sync"></p></section>
@@ -115,6 +119,41 @@ progress{height:14px;accent-color:#7a50e0}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}</style>
 <div id="scratch" class="overlay" role="alert" style="background:rgba(190,0,0,.85)" hidden>Вас поцарапал кот!</div>
 <div id="zombie" class="overlay" role="alert" style="background:rgba(20,110,30,.88)" hidden>Вы были заражены!</div>
+<style id="winter">
+:root{--bg:#dcecff;--fg:#10294a;--cell:#fbfdff;--line:#bcd8f5;--x:#1779d6;--grad:linear-gradient(135deg,#1779d6,#4b4fd1);--shadow:0 6px 18px rgba(30,90,160,.18)}
+@media (prefers-color-scheme:dark){:root{--bg:#081428;--fg:#e6f3ff;--cell:#122646;--line:#2c4a78;--x:#7cc4ff;--shadow:0 6px 18px rgba(0,0,0,.45)}}
+body{background:linear-gradient(180deg,var(--bg),var(--cell) 55%,var(--bg))}
+h1{background:linear-gradient(90deg,#1779d6,#55c8f0,#7b5be0,#1779d6);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;animation:shine 6s linear infinite}
+#garland{display:flex;justify-content:space-between;max-width:380px;margin:0 auto}
+#garland i{width:11px;height:15px;border-radius:50%;background:#e8455a;animation:blink 2s ease-in-out infinite}
+#garland i:nth-child(4n+2){background:#f2b21d;animation-delay:.5s}#garland i:nth-child(4n+3){background:#2fae6a;animation-delay:1s}#garland i:nth-child(4n){background:#2f8fe8;animation-delay:1.5s}
+.card,#city,#other,#tabs{border:1px solid var(--line);border-top:4px solid #fff}
+#city,#other{background:linear-gradient(var(--cell),var(--bg))}
+section:not([hidden]){animation:appear .35s ease-out}
+button:not(.cell):not(#cat):not(:disabled):hover{filter:brightness(1.12)}
+#cat{transition:transform .15s}#cat:active{transform:scale(.93) rotate(-2deg)}
+#event{animation:glow 3s ease-in-out infinite}
+#snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:30}
+#snow span{position:absolute;top:-30px;color:#fff;text-shadow:0 0 4px #5aa7e8;animation:fall linear infinite}
+@keyframes fall{to{transform:translate(40px,115vh) rotate(360deg)}}
+@keyframes shine{to{background-position:300% 0}}
+@keyframes blink{50%{opacity:.35;transform:scale(.8)}}
+@keyframes appear{from{opacity:.2;transform:translateY(12px)}}
+@keyframes glow{50%{box-shadow:0 0 22px rgba(80,180,255,.65)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}#snow{display:none}}
+</style>
+<div id="snow" aria-hidden="true"></div>
+<style id="spin-style">
+#reels .reel{display:inline-block;height:1.4em;width:1.35em;overflow:hidden;vertical-align:middle;letter-spacing:0;background:var(--bg);border-radius:14px;margin:0 4px;box-shadow:inset 0 8px 10px -8px rgba(0,0,0,.4),inset 0 -8px 10px -8px rgba(0,0,0,.4)}
+#reels{letter-spacing:0!important}
+.strip{display:block}.strip span{display:block;height:1.4em;line-height:1.4em}
+#drop{position:relative;overflow:hidden;height:104px;font-size:3.5rem;text-align:center;line-height:104px;padding:0}
+.tape{position:absolute;left:50%;top:14px;display:flex;line-height:76px}
+.item-box{flex:0 0 72px;margin:0 4px;height:76px;border-radius:16px;background:var(--bg);border:2px solid var(--line);font-size:2.5rem;box-sizing:border-box;line-height:72px}
+.marker{position:absolute;left:50%;top:0;bottom:0;width:4px;margin-left:-2px;background:#e8455a;border-radius:4px;opacity:.8}
+.winner.shown{border-color:#f2b21d;box-shadow:0 0 22px #f2b21d;animation:won .5s ease-in-out 3}
+@keyframes won{50%{transform:scale(1.18)}}
+</style>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 // Связь через MQTT-посредника: все сообщения идут через сервер, прямое соединение не нужно
@@ -235,6 +274,11 @@ const B={house:{i:'🏠',n:'Дом',c:100,inc:2,sc:10},shop:{i:'🏪',n:'Маг�
 park:{i:'🌳',n:'Парк',c:150,inc:2,sc:25},cafe:{i:'☕',n:'Кафе',c:200,inc:5,sc:18},school:{i:'🏫',n:'Школа',c:500,inc:6,sc:55},police:{i:'🚓',n:'Полиция',c:1200,inc:10,sc:120},
 hospital:{i:'🏥',n:'Больница',c:2000,inc:30,sc:190},bank:{i:'🏦',n:'Банк',c:2500,inc:60,sc:200},casino:{i:'🎰',n:'Казино',c:4000,inc:110,sc:250},
 stadium:{i:'🏟️',n:'Стадион (редкий)',c:8000,inc:130,sc:700,need:800},airport:{i:'✈️',n:'Аэропорт (редкий)',c:20000,inc:260,sc:2000,need:3000},
+circus:{i:'🎪',n:'Цирк (из кейса)',c:3000,inc:90,sc:300,box:true},castle:{i:'🏰',n:'Замок (из кейса)',c:12000,inc:220,sc:1400,box:true},
+mall:{i:'💎',n:'Алмазный центр (из кейса)',c:18000,inc:340,sc:2200,box:true},rocket:{i:'🚀',n:'Космодром (из кейса)',c:30000,inc:500,sc:4000,box:true},
+dragon:{i:'🐉',n:'Логово дракона (мифическое)',c:100000,inc:1500,sc:12000,box:true},unicorn:{i:'🦄',n:'Долина единорогов (мифическое)',c:120000,inc:1800,sc:15000,box:true},
+volcano:{i:'🌋',n:'Огненный вулкан (мифическое)',c:150000,inc:2200,sc:18000,box:true},crystal:{i:'🔮',n:'Башня мага (мифическое)',c:180000,inc:2700,sc:22000,box:true},
+ufo:{i:'🛸',n:'База пришельцев (мифическое)',c:250000,inc:3500,sc:30000,box:true},olymp:{i:'⚡',n:'Олимп (мифическое)',c:400000,inc:6000,sc:50000,box:true},
 tower:{i:'🏙️',n:'Небоскрёб (редкий)',c:6000,inc:120,sc:600,need:500},statue:{i:'🗿',n:'Статуя кота (редкая)',c:10000,inc:100,sc:1200,need:1500}};
 const EVENTS=[
 ['📈 Экономический бум','Весь доход ×1,5',{all:1.5}],['🎉 Фестиваль','Развлечения, парки и стадионы ×2',{fun:2,park:2,stadium:2}],
@@ -267,6 +311,7 @@ const oldBank=load('bank',null);
 city=grow(load('city',null)||{v:2,money:500,open:[...START],b:{},last:Date.now(),boost:0,frozen:0});
 let coins=+(get('coins')??((oldBank?.X?.coins||0)+(oldBank?.O?.coins||0))),catCoins=+get('catCoins')||0;
 let abil=load('abil',null)||Object.fromEntries(Object.keys(ITEMS).map(k=>[k,!!(oldBank?.X?.[k]||oldBank?.O?.[k])]));
+let keys=+get('keys')||0,inv=load('inv',{})||{},quests={n:{},day:'',...load('quests',{})};
 let god=false,vamp=0,myVamp=0,blood=0,cds=load('cds',{}),chosen='house',erasing=false,eventShift=0,online=null;
 let ava=load('profile',{}).ava||get('ava')||'🐱';
 const ADMIN='6027699087',tgId=String(tg?.initDataUnsafe?.user?.id||''),title=tgId===ADMIN?'👑 Владелец':'';
@@ -281,7 +326,7 @@ const price=k=>god?0:Math.round(B[k].c*(EVENTS[event()][3]?.(k)??1));
 const spent=([k,l])=>{let s=Math.round(B[k].c*.7);for(let i=1;i<l;i++)s+=Math.round(B[k].c*i*1.5);return s};
 const landPrice=()=>god?0:300*(city.open.length-8);
 const say=t=>$('msg').textContent=t;
-function save(){set('city',JSON.stringify(city));set('coins',coins);set('catCoins',catCoins);set('abil',JSON.stringify(abil));set('cds',JSON.stringify(cds))}
+function save(){set('city',JSON.stringify(city));set('coins',coins);set('catCoins',catCoins);set('abil',JSON.stringify(abil));set('cds',JSON.stringify(cds));set('keys',keys);set('inv',JSON.stringify(inv));set('quests',JSON.stringify(quests))}
 function accrue(){
   const now=Date.now(),from=Math.max(city.last,now-8*36e5),dt=Math.max(0,(now-from)/1000);
   const active=Math.max(0,(now-Math.max(from,city.frozen))/1000);
@@ -314,7 +359,7 @@ function tap(i){
   accrue();const b=city.b[i];
   if(!city.open.includes(i)){
     const p=landPrice();if(city.money<p)return say('Новая территория стоит '+p+' 💵.');
-    city.money-=p;city.open.push(i);say('Территория куплена.');
+    city.money-=p;city.open.push(i);count('land');say('Территория куплена.');
   }else if(erasing){
     if(!b)return say('Выберите здание для сноса.');
     city.money+=spent(b);delete city.b[i];erasing=false;cds.erase=Date.now()+ITEMS.erase.cd*1000;say('Здание снесено, деньги возвращены.');
@@ -323,11 +368,14 @@ function tap(i){
     const p=god?0:Math.round(B[k].c*l*1.5);
     if(upgradeAt!==i){upgradeAt=i;return say(B[k].n+', уровень '+l+'. Нажмите ещё раз, чтобы улучшить за '+p+' 💵.')}
     if(city.money<p)return say('Не хватает денег: нужно '+p+' 💵.');
-    city.money-=p;b[1]++;coins++;say('Здание улучшено! +1 монета');
+    city.money-=p;b[1]++;coins++;count('upgraded');say('Здание улучшено! +1 монета');
   }else{
-    const k=chosen;if(!god&&score()<(B[k].need||0))return say('Нужно развитие города '+B[k].need+'.');
-    const p=price(k);if(city.money<p)return say('Не хватает денег: нужно '+p+' 💵.');
-    city.money-=p;city.b[i]=[k,1];coins++;say(B[k].n+' построен! +1 монета');
+    const k=chosen,free=inv[k]>0;
+    if(B[k].box&&!free&&!god)return say('Это здание выпадает только из кейсов.');
+    if(!free&&!god&&score()<(B[k].need||0))return say('Нужно развитие города '+B[k].need+'.');
+    const p=free?0:price(k);if(city.money<p)return say('Не хватает денег: нужно '+p+' 💵.');
+    if(free){inv[k]--;if(!inv[k]){delete inv[k];if(B[k].box)chosen='house'}}
+    city.money-=p;city.b[i]=[k,1];coins++;count('built');say(B[k].n+' построен! +1 монета');
   }
   upgradeAt=-1;tone(660);save();render();
 }
@@ -357,13 +405,13 @@ function render(){
   $('top').textContent=(god?'⚡ РЕЖИМ БОГА · ':'')+'💵 '+Math.floor(city.money)+' · доход '+income().toFixed(1)+'/с · 🏆 развитие '+sc+((city.shield||0)>Date.now()?' · 🛡️ '+Math.ceil((city.shield-Date.now())/1000)+' с':'')+(vamp>Date.now()?' · 🧛 -50%':'')+(frozen>0?' · ⛔ доход стоит '+frozen+' с':city.boost>Date.now()?' · ×2':'');
   $('event').textContent='Событие недели: '+EVENTS[event()][0]+'. '+EVENTS[event()][1]+'.';
   paint(cells,city);
-  buildBtns.forEach(([k,b])=>{b.textContent=(chosen===k?'✅ ':'')+B[k].i+' '+B[k].n+' · '+price(k)+(sc<(B[k].need||0)?' 🔒'+B[k].need:'')});
+  buildBtns.forEach(([k,b])=>{b.hidden=!!B[k].box&&!inv[k]&&!god;b.textContent=(chosen===k?'✅ ':'')+B[k].i+' '+B[k].n+' · '+(inv[k]?'бесплатно ×'+inv[k]:price(k)+(sc<(B[k].need||0)?' 🔒'+B[k].need:''))});
   useBtns.forEach(([k,b])=>{b.textContent=(k==='erase'&&erasing?'Отменить: ':'')+label(k);b.disabled=!abil[k]||(cds[k]||0)>Date.now()});
   foeBtns.forEach(([k,b])=>{b.textContent=label(k);b.disabled=!online||!abil[k]||(cds[k]||0)>Date.now()});
   shopBtns.forEach(([k,b])=>{const it=ITEMS[k];b.textContent=abil[k]?'Куплено':'Купить за '+it.p+(it.money?' 💵':it.cat?' кот-монет':' монет');b.disabled=abil[k]||(it.money?city.money:it.cat?catCoins:coins)<it.p});
   document.querySelectorAll('.coins').forEach(n=>n.textContent=coins);$('ck').textContent=catCoins;
   $('ava').textContent=ava;$('title').textContent=title;$('tgid').textContent=tgId?'Ваш Telegram ID: '+tgId:'';
-  slots();catRender();
+  slots();catRender();renderCases();
   $('tstate').textContent=online?'🟢 Соперник подключён':'🔴 Соперника нет: сначала подключитесь на вкладке «Онлайн»';
   $('pinfo').textContent='Уровень мэра '+(Math.floor(sc/200)+1)+' · развитие '+sc+' · зданий '+Object.keys(city.b).length+' · территорий '+city.open.length+'/'+SIZE;
 }
@@ -398,7 +446,7 @@ function catRender(){
   upAuto.disabled=cat.auto>=10||catCoins<autoPrice();
   skinBtns.forEach(([k,b])=>{const s=SKINS[k],has=cat.own.includes(k);b.textContent=s.n+' · '+(cat.skin===k?'✅ надет':has?'надеть':s.p+' 🐱');b.disabled=!has&&catCoins<s.p});
 }
-$('cat').onclick=()=>{catCoins+=cat.power;meow();save();render()};
+$('cat').onclick=()=>{count('clicks');catCoins+=cat.power;meow();save();render()};
 setInterval(()=>{if(!document.hidden&&cat.auto){catCoins+=cat.auto;save();render()}},10000);
 function tab(t){
   document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==t);
@@ -413,11 +461,24 @@ if(tgId===ADMIN){
     save();render();
   },$('apow'));
   gb.style.width='100%';
-  [['💵 +10000',()=>city.money+=10000],['🪙 +100 монет',()=>coins+=100],['🐱 +100 кот-монет',()=>catCoins+=100],['🎁 Все способности',()=>Object.keys(ITEMS).forEach(k=>abil[k]=true)],
+  [['🔑 +100 ключей',()=>keys+=100],['💵 +10000',()=>city.money+=10000],['🪙 +100 монет',()=>coins+=100],['🐱 +100 кот-монет',()=>catCoins+=100],['🎁 Все способности',()=>Object.keys(ITEMS).forEach(k=>abil[k]=true)],
   ['⏱️ Сбросить перезарядку',()=>{cds={};city.frozen=0}],['🗺️ Открыть всю карту',()=>city.open=[...Array(SIZE).keys()]],['⬆️ Все здания до 5',()=>Object.values(city.b).forEach(b=>b[1]=5)],['🎲 Сменить событие у себя',()=>eventShift++]]
   .forEach(([n,f])=>btn(n,()=>{accrue();f();save();render()},$('apow')));
 }
 let bet=50,spinning=false;
+const still=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+function ticks(ms){let t=0,gap=60;while(t<ms-200){setTimeout(()=>tone(300,.03),t);t+=gap;gap*=1.09}}
+function spinReels(final,filler){
+  $('reels').replaceChildren(...final.map((sym,i)=>{
+    const win=el('span',null,'reel'),strip=el('span',null,'strip'),n=18+i*7;
+    for(let k=0;k<n;k++)strip.appendChild(el('span',k===n-1?sym:filler()));
+    win.appendChild(strip);
+    const end='translateY(-'+(n-1)*1.4+'em)';strip.style.transform=end;
+    if(!still())strip.animate([{transform:'translateY(0)',filter:'blur(2px)'},{filter:'blur(1px)',offset:.6},{transform:end,filter:'none'}],{duration:1500+i*550,easing:'cubic-bezier(.15,.7,.25,1.05)'});
+    return win;
+  }));
+  ticks(2600);
+}
 const SYM=['🍒','🍋','🔔','⭐','💎','🐱'];
 const betBtns=[50,100,500,1000].map(v=>[v,btn('',()=>{if(!spinning){bet=v;render()}},$('bets'))]);
 function slots(){
@@ -431,11 +492,12 @@ $('spin').onclick=()=>{
   const triple=r[0]===r[1]&&r[1]===r[2],pair=!triple&&new Set(r).size===2;
   const win=Math.round(stake*(triple?(r[0]==='🐱'?25:r[0]==='💎'?15:8):pair?1.5:0));
   // результат сохраняется сразу, анимация только показывает его
-  city.money+=win-stake;spinning=true;save();$('sres').textContent='Крутим…';
-  const anim=setInterval(()=>{$('reels').textContent=roll()+roll()+roll();tone(300,.04)},90);
-  setTimeout(()=>{clearInterval(anim);spinning=false;$('reels').textContent=r.join('');
+  city.money+=win-stake;count('spins');spinning=true;save();$('sres').textContent='Крутим…';
+  spinReels(r,roll);
+  setTimeout(()=>{spinning=false;
     $('sres').textContent=win?'Выигрыш: '+win+' 💵 (чистыми +'+(win-stake)+')':'Не повезло: −'+stake+' 💵';
-    tone(win?900:150,.3);render()},1200);
+    if(win)$('reels').animate([{transform:'scale(1)'},{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:350,iterations:3});
+    tone(win?900:150,.3);render()},2700);
   render();
 };
 const TROLLS={flip:'🙃 Перевернуть экран',shake:'🫨 Землетрясение',tiny:'🐜 Уменьшить экран',colors:'🌈 Безумные цвета',cats:'🐱 Котопад',meow:'📢 Мяу-атака',sold:'💸 «Город продан»',text:'💬 Отправить сообщение',
@@ -484,13 +546,62 @@ if(tgId===ADMIN)Object.entries(TROLLS).forEach(([k,n])=>btn(n,()=>{
   online.send({type:'troll',k,text:$('ttext').value.trim()});$('tres').textContent='Отправляем: '+n+'…';clearTimeout(ackTimer);
   ackTimer=setTimeout(()=>$('tres').textContent='❌ Нет ответа. Проверьте, что у соперника новая версия и игра открыта.',8000);
 },$('atroll')));
+// ---------- задания и кейсы ----------
+const QUESTS=[['built','🏗️ Постройте 3 здания',3,1],['upgraded','⬆️ Улучшите здания 3 раза',3,1],['land','🗺️ Купите 1 территорию',1,1],['clicks','🐱 Нажмите на кота 50 раз',50,1],['spins','🎰 Крутаните казино 5 раз',5,1]];
+const CASES=[
+{n:'🟫 Обычный кейс',p:1,d:{park:25,cafe:25,house:20,shop:15,school:10,police:5}},
+{n:'🟪 Редкий кейс',p:3,d:{factory:25,fun:25,hospital:20,bank:15,casino:10,circus:5}},
+{n:'🟨 Легендарный кейс',p:8,d:{stadium:25,castle:20,tower:20,airport:15,mall:12,rocket:8}},
+{n:'🟥 Мифический кейс',p:500,d:{dragon:28,unicorn:24,volcano:20,crystal:15,ufo:9,olymp:4}}];
+const today=()=>new Date().toDateString();
+const count=k=>{quests.n[k]=(quests.n[k]||0)+1};
+const daily=btn('',()=>{if(quests.day===today())return;quests.day=today();keys++;tone(880);save();render()},$('quests'));
+const questRows=QUESTS.map(([k,name,goal,reward])=>{
+  const card=el('div',null,'card'),info=el('p'),bar=el('progress');bar.max=goal;bar.style.width='100%';bar.setAttribute('aria-label',name);
+  card.append(el('b',name),info,bar);
+  const b=btn('',()=>{if((quests.n[k]||0)<goal)return;quests.n[k]-=goal;keys+=reward;tone(880);save();render()},card);
+  $('quests').appendChild(card);return {k,goal,reward,info,bar,b};
+});
+let opening=false;
+function spinCase(won,pick){
+  const strip=el('div',null,'tape'),WIN=34;
+  for(let k=0;k<WIN+6;k++){const key=k===WIN?won:pick(),item=el('div',B[key].i,'item-box'+(k===WIN?' winner':''));strip.appendChild(item)}
+  $('drop').replaceChildren(strip,el('div',null,'marker'));
+  // центр выигрышной карточки встаёт под стрелку
+  const end='translateX(-'+(WIN*80+40)+'px)';strip.style.transform=end;
+  if(!still())strip.animate([{transform:'translateX(-40px)'},{transform:end}],{duration:4000,easing:'cubic-bezier(.1,.75,.15,1)'});
+  $('drop').scrollIntoView({block:'nearest',behavior:'smooth'});
+  ticks(4000);
+}
+const caseBtns=CASES.map(c=>{
+  const card=el('div',null,'card'),total=Object.values(c.d).reduce((a,v)=>a+v,0);
+  card.append(el('b',c.n),el('p',Object.entries(c.d).map(([k,v])=>B[k].i+' '+B[k].n+' '+Math.round(v*100/total)+'%').join(', ')));
+  const b=btn('',()=>{
+    if(opening||keys<c.p)return;
+    let x=Math.random()*total;const list=Object.entries(c.d);
+    const won=(list.find(([,v])=>(x-=v)<0)||list[0])[0];
+    // выигрыш сохраняется сразу, прокрутка только показывает его
+    keys-=c.p;inv[won]=(inv[won]||0)+1;opening=true;save();
+    const pick=()=>{let y=Math.random()*total;return (list.find(([,v])=>(y-=v)<0)||list[0])[0]};
+    spinCase(won,pick);
+    setTimeout(()=>{opening=false;$('drop').querySelector('.winner')?.classList.add('shown');$('dres').textContent='Выпало: '+B[won].n+'! Постройте бесплатно на вкладке «Город».';tone(960,.4);render()},4200);
+    $('dres').textContent='Открываем…';render();
+  },card);
+  $('caselist').appendChild(card);return [c,b];
+});
+function renderCases(){
+  document.querySelectorAll('.keys').forEach(n=>n.textContent=keys);
+  daily.textContent=quests.day===today()?'🎁 Ежедневный ключ получен, приходите завтра':'🎁 Забрать ежедневный ключ';daily.disabled=quests.day===today();
+  questRows.forEach(r=>{const n=Math.min(r.goal,quests.n[r.k]||0);r.info.textContent=n+' из '+r.goal+' · награда: '+r.reward+' 🔑';r.bar.value=n;r.b.textContent='Забрать';r.b.disabled=n<r.goal});
+  caseBtns.forEach(([c,b])=>{b.textContent='Открыть за '+c.p+' 🔑';b.disabled=opening||keys<c.p});
+}
 tab('game');accrue();save();render();
 setInterval(()=>{accrue();save();render()},1000);
 setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue();const [text,fn]=MINI[Math.floor(Math.random()*MINI.length)];fn();say('Событие: '+text);tone(520);save();render()},120000);
 (function cloud(){
   const store=tg?.initData&&tg.isVersionAtLeast?.('6.9')?tg.CloudStorage:null;
   if(!store){$('sync').textContent='Прогресс сохраняется на этом устройстве.';return}
-  const KEYS=['cat','city','coins','catCoins','abil','cds','nick','ava','profile'];
+  const KEYS=['keys','inv','quests','cat','city','coins','catCoins','abil','cds','nick','ava','profile'];
   const pack=()=>JSON.stringify(Object.fromEntries(KEYS.map(k=>[k,get(k)]).filter(x=>x[1]!==null)));
   let busy=false;
   const push=()=>{if(busy)return;busy=true;const at=Date.now();store.setItem('city_save',JSON.stringify({at,data:pack()}),(err,ok)=>{busy=false;if(!err&&ok){set('citySavedAt',at);$('sync').textContent='Сохранено в облаке Telegram.'}else $('sync').textContent='Облако недоступно, сохранено на устройстве.'})};
@@ -498,7 +609,7 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
     if(err){$('sync').textContent='Облако недоступно.';return}
     try{const c=v&&JSON.parse(v);
       if(c&&c.at>(+get('citySavedAt')||0)){const d=JSON.parse(c.data);set('citySavedAt',c.at);
-        if(+get('citySavedAt')===c.at){window.onbeforeunload=null;KEYS.forEach(k=>{if(typeof d[k]==='string')set(k,d[k])});city=grow(load('city',city));coins=+get('coins')||0;catCoins=+get('catCoins')||0;abil=load('abil',abil);cds=load('cds',{});cat=catState();ava=get('ava')||ava;$('nick').value=get('nick')||$('nick').value;render()}}
+        if(+get('citySavedAt')===c.at){window.onbeforeunload=null;KEYS.forEach(k=>{if(typeof d[k]==='string')set(k,d[k])});city=grow(load('city',city));coins=+get('coins')||0;catCoins=+get('catCoins')||0;abil=load('abil',abil);cds=load('cds',{});ava=get('ava')||ava;cat=catState();keys=+get('keys')||0;inv=load('inv',{})||{};quests={n:{},day:'',...load('quests',{})};$('nick').value=get('nick')||$('nick').value;render()}}
     }catch(e){}
     push();setInterval(push,10000);
   });
@@ -602,4 +713,20 @@ setInterval(()=>{if(document.hidden||!Object.keys(city.b).length)return;accrue()
   setInterval(()=>{if(!peer&&!scout&&!document.hidden&&!$('online').hidden)scan(true)},25000);
 })();
 tg?.ready?.();tg?.expand?.();
+// ---------- зима и анимации ----------
+(()=>{
+  const snow=$('snow');
+  for(let i=0;i<32;i++){
+    const f=el('span',['❄','❅','❆','•'][i%4]),t=7+Math.random()*9;
+    f.style.cssText='left:'+Math.random()*100+'vw;font-size:'+(9+Math.random()*14)+'px;opacity:'+(.45+Math.random()*.5)+';animation-duration:'+t+'s;animation-delay:-'+Math.random()*t+'s';
+    snow.appendChild(f);
+  }
+  const b=btn('',()=>{set('snow',get('snow')==='off'?'on':'off');show()},$('profile'));
+  const show=()=>{const off=get('snow')==='off';snow.hidden=off;b.textContent=off?'❄️ Включить снег':'❄️ Выключить снег'};show();
+  const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const anim=(n,frames,ms)=>{if(!quiet)n.animate(frames,{duration:ms,easing:'ease-out'})};
+  const pop=[{transform:'scale(.2) rotate(-25deg)'},{transform:'scale(1.35)'},{transform:'scale(1)'}];
+  // клетка подпрыгивает, когда на ней появилось или улучшилось здание
+  cells.forEach((c,i)=>c.addEventListener('click',()=>{if(city.b[i])anim(c,pop,450)}));
+})();
 </script>
