@@ -69,7 +69,7 @@ progress{height:14px;accent-color:#7a50e0}
 </style>
 <div id="garland" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <h1>❄️ Криминальный город</h1>
-<nav id="tabs" class="row"><button data-t="game">Город</button><button data-t="shop">Магазин</button><button data-t="online">Онлайн</button><button data-t="kot">Кот</button><button data-t="slots">Казино</button><button data-t="tasks">Задания</button><button data-t="cases">Кейсы</button><button data-t="profile">Профиль</button></nav>
+<nav id="tabs" class="row"><button data-t="game">Город</button><button data-t="shop">Магазин</button><button data-t="online">Онлайн</button><button data-t="kot">Кот</button><button data-t="slots">Казино</button><button data-t="games">Игры</button><button data-t="tasks">Задания</button><button data-t="cases">Кейсы</button><button data-t="profile">Профиль</button></nav>
 <section id="game" class="panel">
 <div class="card" id="top"></div>
 <div class="card" id="event"></div>
@@ -91,6 +91,9 @@ progress{height:14px;accent-color:#7a50e0}
 <p id="bets" class="row"></p><p class="row"><button id="spin">Крутить</button></p>
 <p id="sres" class="card" aria-live="polite">Выберите ставку и крутите.</p>
 <p>Два одинаковых: ставка ×1,5. Три одинаковых: ×8. Три 💎: ×15. Три 🐱: ×25.</p></section>
+<section id="games" class="panel" hidden><h2>🕹️ Мини-игры</h2>
+<p>За игры дают деньги. За хороший результат ещё 1 ключ, раз в день в каждой игре.</p>
+<p id="gmenu" class="row"></p><p id="ginfo" class="card" aria-live="polite">Выберите игру.</p><div id="arena" class="card"></div><p class="row"><button id="gstop" hidden>Остановить</button></p></section>
 <section id="tasks" class="panel" hidden><h2>📋 Задания</h2><p class="card">Ваши ключи: <b class="keys"></b> 🔑</p><div id="quests"></div><p>Выполненные задания можно проходить снова.</p></section>
 <section id="cases" class="panel" hidden><h2>📦 Кейсы</h2><p class="card">Ваши ключи: <b class="keys"></b> 🔑. Ключи даются только за задания.</p>
 <div id="drop" class="card" aria-hidden="true">📦</div><p id="dres" class="card" aria-live="polite">Выберите кейс.</p><div id="caselist"></div></section>
@@ -153,6 +156,23 @@ button:not(.cell):not(#cat):not(:disabled):hover{filter:brightness(1.12)}
 .marker{position:absolute;left:50%;top:0;bottom:0;width:4px;margin-left:-2px;background:#e8455a;border-radius:4px;opacity:.8}
 .winner.shown{border-color:#f2b21d;box-shadow:0 0 22px #f2b21d;animation:won .5s ease-in-out 3}
 @keyframes won{50%{transform:scale(1.18)}}
+</style>
+<style id="mini-style">
+#arena{position:relative;overflow:hidden;min-height:90px;box-sizing:border-box}#arena:empty{display:none}
+#arena.sky{height:360px;background:linear-gradient(var(--bg),var(--cell));touch-action:none}
+.drop-item{position:absolute;top:0;font-size:2.8rem;cursor:pointer;user-select:none;padding:4px}
+#arena.holes,#arena.pairs{display:grid;gap:10px;grid-template-columns:repeat(3,1fr)}#arena.pairs{grid-template-columns:repeat(4,1fr)}
+.mg{aspect-ratio:1;font-size:2.2rem!important;min-width:0;touch-action:manipulation}
+.mg.found{border-color:#2fae6a;box-shadow:0 0 14px #2fae6a}
+.plus{position:absolute;pointer-events:none;font-size:1.5rem;color:var(--x);animation:up .7s ease-out forwards}
+@keyframes up{to{transform:translateY(-50px);opacity:0}}
+.trophy{font-size:4rem;text-align:center;grid-column:1/-1;animation:won .6s ease-in-out 3}
+</style>
+<style id="earn-style">
+#city{position:relative}
+.earn{position:absolute;z-index:5;pointer-events:none;white-space:nowrap;font-size:.72rem;font-weight:800;color:#fff;background:#1f9d55;border-radius:999px;padding:1px 6px;box-shadow:0 2px 6px rgba(0,0,0,.25);transform:translate(-50%,0);opacity:0;animation:earn 1.6s ease-out forwards}
+@keyframes earn{0%{opacity:0;transform:translate(-50%,8px) scale(.6)}20%{opacity:1;transform:translate(-50%,-6px) scale(1.1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-30px)}}
+@media (prefers-reduced-motion:reduce){.earn{opacity:1}}
 </style>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
@@ -547,7 +567,7 @@ if(tgId===ADMIN)Object.entries(TROLLS).forEach(([k,n])=>btn(n,()=>{
   ackTimer=setTimeout(()=>$('tres').textContent='❌ Нет ответа. Проверьте, что у соперника новая версия и игра открыта.',8000);
 },$('atroll')));
 // ---------- задания и кейсы ----------
-const QUESTS=[['built','🏗️ Постройте 3 здания',3,1],['upgraded','⬆️ Улучшите здания 3 раза',3,1],['land','🗺️ Купите 1 территорию',1,1],['clicks','🐱 Нажмите на кота 50 раз',50,1],['spins','🎰 Крутаните казино 5 раз',5,1]];
+const QUESTS=[['built','🏗️ Постройте 3 здания',3,1],['upgraded','⬆️ Улучшите здания 3 раза',3,1],['land','🗺️ Купите 1 территорию',1,1],['clicks','🐱 Нажмите на кота 50 раз',50,1],['spins','🎰 Крутаните казино 5 раз',5,1],['games','🕹️ Сыграйте в 3 мини-игры',3,1]];
 const CASES=[
 {n:'🟫 Обычный кейс',p:1,d:{park:25,cafe:25,house:20,shop:15,school:10,police:5}},
 {n:'🟪 Редкий кейс',p:3,d:{factory:25,fun:25,hospital:20,bank:15,casino:10,circus:5}},
@@ -728,5 +748,101 @@ tg?.ready?.();tg?.expand?.();
   const pop=[{transform:'scale(.2) rotate(-25deg)'},{transform:'scale(1.35)'},{transform:'scale(1)'}];
   // клетка подпрыгивает, когда на ней появилось или улучшилось здание
   cells.forEach((c,i)=>c.addEventListener('click',()=>{if(city.b[i])anim(c,pop,450)}));
+})();
+// ---------- мини-игры ----------
+(()=>{
+  const area=$('arena'),info=$('ginfo'),stopBtn=$('gstop');
+  let run=0,clock,spawner,timers=[];
+  const later=(f,ms)=>timers.push(setTimeout(f,ms));
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function stop(){
+    run++;clearInterval(clock);clearInterval(spawner);timers.forEach(clearTimeout);timers=[];
+    area.replaceChildren();area.className='card';$('gmenu').hidden=false;stopBtn.hidden=true;
+  }
+  function open(cls){stop();$('gmenu').hidden=true;stopBtn.hidden=false;area.className='card '+cls;area.scrollIntoView({block:'nearest'})}
+  function finish(id,text,money,good){
+    stop();accrue();money=Math.max(0,Math.round(money));city.money+=money;count('games');
+    quests.mini=quests.mini||{};let extra='';
+    if(good&&quests.mini[id]!==today()){quests.mini[id]=today();keys++;extra=' и 1 🔑'}
+    info.textContent=text+' Награда: '+money+' 💵'+extra+'.';
+    const big=el('div',good?'🏆':'🎁','trophy');area.appendChild(big);tone(good?980:500,.4);save();render();
+  }
+  function countdown(seconds,tick,end){
+    const mine=run,until=Date.now()+seconds*1000;
+    clock=setInterval(()=>{if(mine!==run)return;const left=Math.ceil((until-Date.now())/1000);if(left<=0)return end();tick(left)},200);
+  }
+  function boom(n,text){
+    const p=el('b',text,'plus');p.style.left=n.offsetLeft+'px';p.style.top=n.offsetTop+'px';area.appendChild(p);later(()=>p.remove(),700);
+  }
+  // 1. подарки с неба
+  function gifts(){
+    open('sky');let score=0,left=25;
+    const show=()=>info.textContent='⏱️ '+left+' с · очки: '+score+'. Ловите 🎁 и ⭐, не трогайте 💣.';show();
+    spawner=setInterval(()=>{
+      const roll=Math.random(),icon=roll<.2?'💣':roll<.3?'⭐':'🎁',n=el('div',icon,'drop-item'),dur=2200+Math.random()*1500;
+      n.style.left=Math.random()*82+'%';area.appendChild(n);
+      const a=n.animate([{transform:'translateY(-60px) rotate(-20deg)'},{transform:'translateY(380px) rotate(30deg)'}],{duration:dur,fill:'forwards'});
+      a.onfinish=()=>n.remove();
+      n.onpointerdown=()=>{if(n.dataset.hit)return;n.dataset.hit=1;const p=icon==='💣'?-5:icon==='⭐'?3:1;score=Math.max(0,score+p);
+        const r=n.getBoundingClientRect(),box=area.getBoundingClientRect(),t=el('b',(p>0?'+':'')+p,'plus');t.style.left=r.left-box.left+'px';t.style.top=r.top-box.top+'px';area.appendChild(t);later(()=>t.remove(),700);
+        n.textContent=icon==='💣'?'💥':'✨';a.pause();later(()=>n.remove(),200);tone(p>0?700+score*10:120,.1);show()};
+    },450);
+    countdown(25,l=>{left=l;show()},()=>finish('gifts','Собрано очков: '+score+'.',score*(20+income()),score>=20));
+  }
+  // 2. поймай вора
+  function thief(){
+    open('holes');let score=0,left=20,current=-1;
+    const show=()=>info.textContent='⏱️ '+left+' с · поймано: '+score+'. Нажимайте на 🦹, полицейских 👮 не трогайте.';show();
+    const holes=Array.from({length:9},(_,i)=>btn('',()=>{
+      const b=holes[i];if(b.textContent==='🦹'){score++;b.textContent='🚔';boom(b,'+1');tone(800,.1)}
+      else if(b.textContent==='👮'){score=Math.max(0,score-3);b.textContent='😠';boom(b,'-3');tone(120,.2)}else return;show()},area));
+    holes.forEach(b=>{b.className='cell mg';b.setAttribute('aria-label','Окно')});
+    spawner=setInterval(()=>{
+      if(current>=0)holes[current].textContent='';
+      let n;do n=Math.floor(Math.random()*9);while(n===current);current=n;
+      holes[n].textContent=Math.random()<.2?'👮':'🦹';
+      if(!still)holes[n].animate([{transform:'scale(.6)'},{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:220});
+    },750);
+    countdown(20,l=>{left=l;show()},()=>finish('thief','Поймано воров: '+score+'.',score*(30+income()),score>=15));
+  }
+  // 3. найди пару
+  function memory(){
+    open('pairs');const icons=['🐱','🏠','🚓','💎','🎰','🚀'],deck=[...icons,...icons];
+    for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
+    let first=null,lock=false,found=0,moves=0,left=60;
+    const show=()=>info.textContent='⏱️ '+left+' с · пары: '+found+' из 6 · ходы: '+moves;show();
+    const flip=(b,text)=>{b.textContent=text;if(!still)b.animate([{transform:'rotateY(90deg)'},{transform:'rotateY(0)'}],{duration:280})};
+    deck.forEach((icon,i)=>{const b=btn('❔',()=>{
+      if(lock||b.dataset.open)return;b.dataset.open=1;flip(b,icon);tone(500,.07);
+      if(!first){first={b,icon};return}
+      moves++;const a=first;first=null;
+      if(a.icon===icon){found++;a.b.classList.add('found');b.classList.add('found');tone(900,.2)}
+      else{lock=true;later(()=>{[a.b,b].forEach(x=>{delete x.dataset.open;flip(x,'❔')});lock=false},750)}
+      show();
+      if(found===6){const t=left;later(()=>finish('memory','Все пары найдены!',300+t*10+income()*30,true),600);clearInterval(clock)}
+    },area);b.className='cell mg';b.setAttribute('aria-label','Карточка '+(i+1))});
+    countdown(60,l=>{left=l;show()},()=>finish('memory','Время вышло, пар найдено: '+found+'.',found*40,false));
+  }
+  [['🎁 Подарки с неба',gifts],['🦹 Поймай вора',thief],['🃏 Найди пару',memory]].forEach(([n,f])=>btn(n,f,$('gmenu')));
+  stopBtn.onclick=()=>{stop();info.textContent='Игра остановлена, без награды.'};
+  document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{if(!stopBtn.hidden){stop();info.textContent='Игра остановлена.'}}));
+  stop();
+})();
+// ---------- всплывающий доход над зданиями ----------
+(()=>{
+  const EVERY=3,box=$('city');
+  const short=v=>v>=1e6?(v/1e6).toFixed(1)+'м':v>=1000?(v/1000).toFixed(1)+'к':v>=10?String(Math.round(v)):v.toFixed(1);
+  setInterval(()=>{
+    const now=Date.now();
+    if(document.hidden||$('game').hidden||city.frozen>now)return;
+    const k=(god?100:1)*(city.boost>now?2:1)*(vamp>now?.5:1);
+    Object.entries(city.b).forEach(([i,[type,level]],n)=>{
+      const sum=B[type].inc*level*mult(type)/5*k*EVERY,c=cells[i];
+      if(!sum||!c)return;
+      const t=el('span','+'+short(sum),'earn');t.setAttribute('aria-hidden','true');
+      t.style.left=c.offsetLeft+c.offsetWidth/2+'px';t.style.top=c.offsetTop+'px';t.style.animationDelay=(n%6)*.12+'s';
+      box.appendChild(t);setTimeout(()=>t.remove(),2400);
+    });
+  },EVERY*1000);
 })();
 </script>
